@@ -132,7 +132,7 @@ input[type=number]{min-height:44px}
  #rack button,#rack #motionKey{min-width:44px;flex:1;padding:0 4px;gap:4px;font-size:12px;border-radius:16px}
  #rack #anatomyKey{flex:1.55;margin-left:0}#rack #motionKey{flex:1.17}
  #panel{height:clamp(197px,32dvh,345px);bottom:calc(128px + var(--bottom))}
- #panel.wide{height:56dvh;max-height:calc(100dvh - 211px)}
+ #panel.wide{height:56dvh;max-height:calc(100dvh - 322px)}
  #panelhead{padding:1px 5px 1px 13px}#body{padding:10px 12px 30px}
  #quick{gap:3px}
  #hint{bottom:calc(128px + var(--bottom));font-size:12px;background:#0d0c0bcc}
@@ -153,6 +153,13 @@ input[type=number]{min-height:44px}
  #rack{left:8px;transform:none}#rack button{padding:0 4px}#quick button{margin:0}#quick{gap:0;margin-left:auto}
 }
 @media(prefers-reduced-motion:reduce){#panel{animation:none}}
+
+@media(max-width:780px) and (max-height:550px) and (orientation:landscape){#brand{display:none}#quick{margin-left:auto}}
+@media(max-width:535px) and (max-height:550px) and (orientation:landscape){
+ #rack{top:6px;left:8px}#rack button{min-width:40px;padding-inline:3px}
+ #quick button:nth-child(1),#quick button:nth-child(3){display:none}
+}
+@media(max-width:352px) and (orientation:portrait){#brand strong{font-size:17px}header{inset-inline:11px}}
 </style></head>
 <body><main id="stage"><canvas id="scene" tabindex="0" aria-label="Interactive right hand. Drag fingers vertically to bend. Keys 1 through 5 choose a digit, W opens and S curls. T shows tendons. Drag the background to turn the view. Press M for controls."></canvas><canvas id="overlay"></canvas></main>
 <div id="alert" role="status">Preparing the hand…</div>
@@ -1899,6 +1906,16 @@ function software(canvas){
        R+=warm+.056*pal+.063*(1-clamp(ndl));D+=.045*pal-.47*warm;B+=.041*pal-.39*warm+.024*rim
        const fold=t>2?clamp(1-abs(t-2.253-.11*s*s-.21*s*s*s*s)*24)*(1-pal)*fx*max(0,1-1.6*abs(s)):0
        const wall=t>2?clamp(1-abs(abs(s)-.553)*13)*clamp(1-abs(t-2.55)*3.2)*fx*(1-pal):0
+       // Keep the palmar crease response when WebGL is unavailable.
+       const joint=Math.round(t)
+       if(fx>0&&joint>0&&joint<=2&&d<.21){
+         const bend=smooth((u[92+4*i+joint]-.03)/1.49)
+         const dist=(t-joint)*(joint===1?24.4:19.5)+.49*s*s+.12*sin(s*5.2+t*4+i)+.074*s+.51
+         const dip=max(0,1-abs(dist)/1.06)+.36*max(0,1-abs(dist-1.81+.29*bend)/.94)
+         const mask=fx*pal*u[22]*dip
+         lum*=1-(.064+.118*bend)*mask
+         R+=.018*mask*bend;D-=.015*mask*bend
+       }
        lum*=1-.17*fold-.093*wall
        for(let k=0;k<4;k++)chartV[o+k]=clamp(uv[o+k]*scale-.5,0,tw-1.0001)
        chartV[o+4]=1-pal
@@ -2174,14 +2191,25 @@ function toggle(label,obj,key,fn){
 function pickDigit(auto=false){
  choice(digits,selection,i=>{selection=i;layer=0;if(auto)focusNail()})
 }
+// Keep the full reach of the long fingers in the part of the canvas
+// that remains usable between the control bars and the editing sheet.
+function usableStage(w,h,panel,expanded){
+ const phone=w<=680&&w<=h,short=w>h&&h<=550,lower=phone||(w<=860&&!short)
+ const top=short?60:phone?68:lower?72:85
+ const tools=lower?142:short?63:85
+ const below=panel&&phone?tools+(expanded?min(.56*h,h-322):clamp(.32*h,197,345)):tools
+ const right=panel&&!phone?(short?min(321,.49*w)+10:w<=800?min(340,.47*w)+12:min(352,w*.47)+26):0
+ const width=w-right,height=max(96,h-top-below)
+ const fit=max(h/height,.746*h/width)/max(1,.64*h/w)
+ return {off:[-.5*right/w,(top-below)*.5/h],fit}
+}
 function frameShift(){
- let phone=innerWidth<=680&&innerWidth<=innerHeight
- C.off=page?(phone?[0,wideSheet?-.323:-.211]:[-min(189,innerWidth*.225)/innerWidth,0]):[0,phone?-.04:0]
- dirty=true
+ const box=usableStage(innerWidth,innerHeight,page,wideSheet)
+ C.off=box.off;C.fit=box.fit;dirty=true
 }
 function resetCamera(){
- let cf=camera()
- if(innerWidth<innerHeight){cf.roll=-.115;cf.center=[-11,64,-18];cf.span=246}
+ let cf=camera();cf.span=215;cf.center=[-11,76,-16]
+ if(innerWidth<innerHeight){cf.roll=-.115;cf.center=[-14,76,-18];cf.span=220}
  for(let k of ['yaw','pitch','roll','span','center','focal'])C[k]=cf[k]
  frameShift()
 }
@@ -2280,7 +2308,7 @@ function populate(preserve=false){
      button(moves,label,()=>playAction(name))
    let r=row();button(r,user.live?'Stop sequence':'Run sequence',captureToggle,user.live)
    button(r,'Reset pose',()=>{if(recording)finishRecording();clearPointers();let b=s.b,net=s.net;s=world(b,net);s.soft=user.elastic?tissueMesh():null;s.mode='neural';mechanics(s);stopAction();paused=false;populate(true);topTools();refresh()})
-   note('Bend holds the pose. Drag down to curl or up to extend. Pull applies a spring force. Switch to Orbit to turn the view from anywhere.')
+   note('Bend holds the pose. Drag down to curl or up to extend. In Pull, hold to indent the skin or drag to apply a spring force. Switch to Orbit to turn the view from anywhere.')
    button(row(),'Original sequence',()=>playAction('Sequence'))
    function target(){stopAction();if(s.mode==='passive')s.mode='neural';user.live=false;setGoals(user.curl,user.spread,user.opp);ranges.forEach(fn=>fn())}
    subtitle('Motor goals');range('Curl',user,'curl',[0,1.08],.01,false,target);range('Spread',user,'spread',[-.7,1],.01,false,target);range('Opposition',user,'opp',[0,1.1],.01,false,target)
@@ -2648,8 +2676,7 @@ function resize(){
 }
 function liveCamera(){
  let o={...C}
- if(page&&innerWidth<innerHeight&&innerWidth<=680)o.span*=wideSheet?2.45:1.55
- else if(page&&innerWidth<860)o.span*=1.27
+ o.span*=C.fit||1
  return o
 }
 const viewport=()=>view(liveCamera(),innerWidth,innerHeight)
@@ -2880,7 +2907,8 @@ function tick(t){
    if(s.action||s.soft?.movement>.00015||s.mech?.slip.some((p,i)=>p!==priorSlip?.[i])||s.drags.length||s.q.some((x,i)=>abs(x-prev[i])>1e-7)||obj||s.object||s.pendingObject||(s.fixture!=='none'&&s.planeGoal!==s.floor))refresh()
  }
  if(dirty||paintDirty){
-   sampleSize(false);lastChange=t;drawFrame()
+   const changed=s.action||s.drags.length||touch.size||s.object||s.soft?.movement>.004||s.v.some(v=>abs(v)>.045)
+   sampleSize(!changed||paused);lastChange=t;drawFrame()
    if(materialCache)can.style.opacity='1'
  }else if(gpu.fallback&&!fineFrame&&!document.hidden&&t-lastChange>210&&!touch.size){
    sampleSize(true);drawFrame()
