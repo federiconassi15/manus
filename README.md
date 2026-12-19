@@ -11,6 +11,7 @@ An interactive right hand with editable proportions, motion, skin and nails. All
 - **Pull** lets you hold the skin to indent it or drag to pull against a spring. The pressure eases as the drag takes over.
 - **Orbit** turns the hand from anywhere on the canvas. Pinch or scroll to zoom. **T** toggles the anatomy layer, **M** toggles tools and **R** resets the view.
 - **Motion** switches between controllers. **Lab** has skin opacity, simulated joint displacement, limits and recovery, elastic tissue, contacts, objects and recording.
+- **Lighting and camera → Phone preview** on desktop lets you rotate and try a separate 390 × 844 phone layout with the current design. Save a clean image or close the preview to resume.
 - **Shape** and **Nails** edit the body. **Project** saves and restores local designs.
 
 ## What drives it

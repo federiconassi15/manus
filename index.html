@@ -160,6 +160,15 @@ input[type=number]{min-height:44px}
  #quick button:nth-child(1),#quick button:nth-child(3){display:none}
 }
 @media(max-width:352px) and (orientation:portrait){#brand strong{font-size:17px}header{inset-inline:11px}}
+.viewer{padding:0;inset:0;border:0;margin:auto;overflow:visible;color:var(--text);background:transparent}
+.viewer[open]{display:flex;align-items:center;gap:40px}
+.viewer::backdrop{background:#121212fa}
+.phone-stage{background:#000;position:relative;overflow:hidden;border-radius:22px;box-shadow:0 0 0 1px #50473e,0 17px 36px #0009}
+.phone-stage iframe{border:0;display:block;transform-origin:top left}
+.phone-side{display:flex;flex-direction:column;gap:9px;width:232px}
+.phone-side h2{font:normal 30px Georgia,serif;margin:3px 0}
+.phone-side p{margin:0 0 9px;color:var(--dim);font-size:14px;line-height:1.55}
+.phone-side button:last-child{background:var(--brass);color:#28180c}
 </style></head>
 <body><main id="stage"><canvas id="scene" tabindex="0" aria-label="Interactive right hand. Drag fingers vertically to bend. Keys 1 through 5 choose a digit, W opens and S curls. T shows tendons. Drag the background to turn the view. Press M for controls."></canvas><canvas id="overlay"></canvas></main>
 <div id="alert" role="status">Preparing the hand…</div>
@@ -2417,6 +2426,8 @@ function populate(preserve=false){
    traceControls()
  }else if(page==='View'){
    let r=row();button(r,'Back',()=>{resetCamera();C.yaw=0;C.pitch=0;C.roll=0;populate(true)});button(r,'Palm',()=>{resetCamera();C.yaw=PI;C.pitch=-.18;C.roll=.18;populate(true)});button(r,'Reset',()=>{resetCamera();populate(true)})
+   if(innerWidth>=760&&innerHeight>=385&&window.top===window&&location.protocol!=='file:'&&!recording)
+     button(row(),'Phone preview',phonePreview)
    button(row(),'Fingertip view',()=>{
      const f=kinematics(s).frames[2],d=f.segments[2]
      C.center=transform(d,0,d.L*.5,0)
@@ -2647,6 +2658,51 @@ function focusMark(K){
  let u=clamp(d.px,64,innerWidth-64),v=clamp(min(y-r-32,d.py-71),76,innerHeight-115)
  ctx.fillStyle='#171612ef';ctx.beginPath();ctx.roundRect(u-56,v-16,112,32,16);ctx.fill()
  ctx.fillStyle='#fff0dc';ctx.font='500 13px system-ui';ctx.textAlign='center';ctx.fillText(key,u,v+5);ctx.textAlign='start'
+}
+
+// A second instance at phone dimensions lets a desktop author rehearse a
+// portrait shot without changing the open design, history, or camera.
+function phonePreview(){
+ const modal=elem('dialog',document.body,undefined,'viewer')
+ modal.setAttribute('aria-label','Phone preview')
+ const box=elem('div',modal,undefined,'phone-stage')
+ const frame=elem('iframe',box)
+ frame.title='Interactive mobile hand'
+ const controls=elem('div',modal,undefined,'phone-side')
+ elem('h3',controls,'MANUS   /   CAMERA')
+ elem('h2',controls,'Phone preview')
+ let dimensions=elem('p',controls)
+ elem('p',controls,'Try the touch layout or frame a vertical shot. Your desktop hand stays as you left it.')
+ const input=serialize(),anatomy=C.layer,wasPaused=paused
+ clearPointers();paused=true
+ let portrait=true
+ function size(){
+   let w=portrait?390:844,h=portrait?844:390
+   const scale=min(1,(innerWidth-340)/w,(innerHeight-62)/h)
+   box.style.width=w*scale+'px';box.style.height=h*scale+'px'
+   frame.style.width=w+'px';frame.style.height=h+'px';frame.style.transform='scale('+scale+')'
+   dimensions.textContent=w+' × '+h+'   /   '+(portrait?'Portrait':'Landscape')
+ }
+ const rotate=button(controls,'Rotate',()=>{portrait=!portrait;size();frame.contentWindow.resetCamera()})
+ const photo=button(controls,'Save image',()=>frame.contentWindow.saveStill())
+ rotate.disabled=photo.disabled=true
+ button(controls,'Close preview',()=>modal.close())
+ modal.onclose=()=>{
+   removeEventListener('resize',fit);modal.remove();paused=wasPaused;prevTime=clock=0;refresh()
+ }
+ function fit(){if(innerWidth<760||innerHeight<385)modal.close();else size()}
+ frame.onload=()=>{
+   try{
+     if(!frame.contentWindow?.restore)return
+     frame.contentWindow.openStudy(input,anatomy)
+     rotate.disabled=photo.disabled=false
+   }catch{dimensions.textContent='Preview unavailable. Close to return to Studio.'}
+ }
+ size();modal.showModal();addEventListener('resize',fit)
+ const target=new URL(location.href);target.searchParams.set('layout','phone');frame.src=target.href
+}
+function openStudy(data,layer){
+ restore(data);C.layer=layer;syncStrip();resetCamera();refresh(true)
 }
 
 function unpack(j){
