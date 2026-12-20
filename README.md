@@ -1,34 +1,26 @@
-# MANUS · Studio 1.6
+# MANUS · Studio 1.7
 
-[Open MANUS Studio](https://federiconassi15.github.io/manus/?studio=1.6) · [Earlier controller trials](https://federiconassi15.github.io/manus/replay/)
+[Open MANUS Studio](https://federiconassi15.github.io/manus/?studio=1.7) · [Earlier controller trials](https://federiconassi15.github.io/manus/replay/)
 
-An interactive right hand with editable proportions, motion, skin and nails. All simulation and customization run locally in the browser.
+An editable right hand. Motion, contact and rendering run locally in the browser.
 
-## Try it
+## Direct manipulation
 
-- **Play** runs an 18-second study of spreading, tabletop flexion, hook grip, fist closure, pointing and four thumb touches. The camera moves to show contact. Orbit or zoom to take control. **Frame hand** restores automatic framing. **Camera → Follow gestures** switches it off.
-- **Joints** exposes three draggable hinges on each digit. Drag down to flex, up to extend, or sideways at the base for lateral movement. **Motion** has one-degree adjustments, a zero button, and thumb-to-finger contact targets. Press **J** for handles, then **W/S** to adjust the selected joint. Hold **Shift** for smaller steps.
+**Grab** is selected at launch. Touch a fingertip, the middle of a finger, or the base. Drag that spot to pose it. Dragging on the palm compresses and shifts the skin. Joints and collisions can limit the reach. Two separate fingers can be held simultaneously.
 
-- **Tendons** exposes the gold flexor and extensor tendons and teal ligaments. Press Tendons again to see the skin.
-- **Bend** lets you drag a finger down to curl it, up to extend it, or across to spread it. Release to hold. You can also use the per-digit slider in Motion. On a keyboard use **1–5** to select a digit and **W/S** to extend or bend.
-- **Pull** lets you hold the skin to indent it or drag to pull against a spring. The pressure eases as the drag takes over.
-- **Orbit** turns the hand from anywhere on the canvas. Pinch or scroll to zoom. **T** toggles the anatomy layer, **M** toggles tools and **R** resets the view.
-- **Motion** switches between controllers. **Lab** has skin opacity, simulated joint displacement, limits and recovery, elastic tissue, contacts, objects and recording.
-- **Lighting and camera → Phone preview** on desktop lets you rotate and try a separate 390 × 844 phone layout with the current design. Save a clean image or close the preview to resume.
-- **Shape** and **Nails** edit the body. **Project** saves and restores local designs.
+- **Depth** works while you hold a finger. Scroll a mouse wheel or slide a second touch up and down on the background. The same gestures away from the hand zoom the camera.
+- **Motion** has **Hold pose** and **Spring back**. Select a finger to see its joint angles. Use the four thumb contact buttons or try the grip presets.
+- **Joints** lets you drag one hinge, make one-degree changes and reset a joint. Use G or J for Grab or Joints. Keys 1–5 select a finger. W/S open or curl it. In joint mode these adjust the selected hinge.
+- **Pull** applies a spring at the picked point and can turn the wrist. **Orbit** turns the camera even over the model. R resets framing.
+- **Play** runs a short sequence showing the different grips. **Tendons** exposes the moving tendon and ligament illustration. **Lab** contains material, joint, contact, recording and playback controls.
+- **Shape** lets you adjust the new Natural proportions or return to Tapered or Classic. **Nails** edits the nail shape, finish and artwork. **Project** saves and restores designs. Saved proportions are preserved on import.
 
-## What drives it
+## Method and limitations
 
-Each long finger has three flexion axes and lateral motion at the base. The thumb has a moving base and two further hinges. Grip targets use different timing at the knuckles and tips. Thumb opposition uses a small inverse kinematics solve for the chosen hand proportions. Feedback adjusts the final approach using the separation between the pads.
+A bounded inverse kinematics solver projects the grabbed segment through the current camera and uses the selected point as the target. For a fingertip grab on a long finger, the neural mode uses the Flow network as a pose preference. Contacts, joint limits and motors still constrain the result. Single-view depth is ambiguous. The skin uses a 3,120-tetrahedron lattice with fast and slow relaxation and additional surface corrections around the joints, thumb and palm. Skin texture uses an AI-generated reference.
 
-Bend combines two models, Flow and Phase, to distribute a requested curl across the finger joints. The latter uses five intervals of past motion. Aim estimates angles during fingertip pulls. The recorded study adds bounded prediction to reduce motor lag. The gesture presets and wrist motion are authored. Drive 2, tendon loads, joint stops and contacts contribute to the final movement. The skin uses 3,120 constrained tetrahedra across the palm and digits, plus surface corrections near folds and the thumb web. The skin texture uses an AI-generated reference.
+The Natural preset approximates female means for dorsal finger lengths and transverse joint widths in the AIST [length](https://www.airc.aist.go.jp/dhrt/hand/data/L.pdf) and [breadth](https://www.airc.aist.go.jp/dhrt/hand/data/B.pdf) tables. The mesh and rig landmarks only approximate those of a real hand. This is one editable profile.
 
-The models use the [SHREC 2021 gesture data](https://univr-vips.github.io/Shrec21/) from [Ariel Caputo and colleagues](https://arxiv.org/abs/2106.10980). The training, validation and evaluation splits used 96, 12 and 72 complete recordings, respectively. Raw recordings are omitted.
+Coordination models use [SHREC 2021](https://univr-vips.github.io/Shrec21/) gesture data from [Caputo and colleagues](https://arxiv.org/abs/2106.10980). On the reused 72-recording task, tracking 12 retargeted long-finger angles given total curls and a thumb signal, mean absolute error was 6.85° across 119,558 frames. Studio 1.6 measured 6.88° and the current fixed-ratio classical controller 10.33°. These measure conditional angle reconstruction. They do not measure drag accuracy, skin realism or physical forces.
 
-## What was measured
-
-On a tracking task with four recorded total curls and one thumb signal, mean absolute error across 12 retargeted flexion angles was **6.88°** over 119,558 frames. The previous Studio release scored 8.11°, Drive 2 with fixed ratios scored 9.90°, and the classical controller with fixed ratios scored 10.47°. The combined controller improved mean angle and angular velocity error on each of the 72 recordings relative to 1.5. We reused this evaluation set after earlier trials. This task measures conditional reconstruction. It cannot establish the accuracy of the thumb, skin or independent motion generation.
-
-The gesture study had no joint-limit violations in 86,400 axis checks. All 16 thumb-contact holds across four hand variants maintained simulated contact through the final half second. A triangle test found zero proper skin crossings across 1,478 samples on each of two mesh sizes. Nails, coplanar faces and shared vertices were excluded. Different gestures, loads and custom shapes can still intersect.
-
-Studio and the older synchronized controller comparison are self-contained in `index.html` and `replay/index.html`. The latter retains its original controllers.
+The deployment includes the self-contained studio and the earlier synchronized controller comparison. Raw recordings and private training checkpoints remain outside the public site.

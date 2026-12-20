@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><title>MANUS · Studio 1.6 · FED-005</title><style>:root{color-scheme:dark;--text:#f4efe9;--dim:#b5aea7;--line:#393734;--brass:#ebbb96;--ui:#151515;--button:#252422;--bottom:max(18px,env(safe-area-inset-bottom));font:14px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><title>MANUS · Studio 1.7 · FED-005</title><style>:root{color-scheme:dark;--text:#f4efe9;--dim:#b5aea7;--line:#393734;--brass:#ebbb96;--ui:#151515;--button:#252422;--bottom:max(18px,env(safe-area-inset-bottom));font:14px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
 *,*:before,*:after{box-sizing:border-box}
 html,body{margin:0;overscroll-behavior:none;height:100%;overflow:hidden;background:#000;color:var(--text);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 button,input,select{font:inherit;color:inherit;accent-color:var(--brass)}
@@ -179,11 +179,18 @@ input[type=number]{min-height:44px}
 @media(max-width:860px){#rack button,#rack #motionKey{padding-inline:3px}#rack svg{display:none}#rack #anatomyKey{flex:1.37}}
 @media(max-width:369px){#rack button,#rack #motionKey{padding-inline:1px;font-size:11px;min-width:40px}}
 @media(orientation:landscape) and (max-height:550px){#rack button,#rack #motionKey{padding-inline:6px;min-width:44px}}
+
+.jointReadout{display:block;color:#ffddbb;font-size:13px;font-variant-numeric:tabular-nums;white-space:pre-wrap;line-height:1.55;padding:6px 0}
+#scene{cursor:grab}#scene:active{cursor:grabbing}
+@media(max-width:680px) and (orientation:portrait){
+ #hint{font-size:clamp(10px,2.88vw,12px);max-width:95vw;text-align:center;padding:7px 10px}
+ #body:has(.jointReadout) .segments{margin:0 0 5px}
+}
 </style></head>
-<body><main id="stage"><canvas id="scene" tabindex="0" aria-label="Interactive right hand. Drag fingers vertically to bend. Press J for joint handles. Keys 1 through 5 choose a digit, W opens and S curls. T shows tendons. Drag the background to turn the view. Press M for controls."></canvas><canvas id="overlay"></canvas></main>
+<body><main id="stage"><canvas id="scene" tabindex="0" aria-label="Interactive right hand. Grab any part of a finger. Drag it into place. Hold and scroll to move in depth. Press J for joint handles. Keys 1 through 5 choose a digit, W opens and S curls. T shows tendons. Drag the background to turn the view. Press M for controls."></canvas><canvas id="overlay"></canvas></main>
 <div id="alert" role="status">Preparing the hand…</div>
-<div id="chrome"><header><div id="brand"><strong>MANUS</strong><small>STUDIO 1.6</small></div><div id="quick"></div></header>
-<div id="hint">Drag a finger down to bend · Up to open</div><div id="rack" role="group" aria-label="Hand controls"></div><nav id="nav" aria-label="Studio"></nav>
+<div id="chrome"><header><div id="brand"><strong>MANUS</strong><small>STUDIO 1.7</small></div><div id="quick"></div></header>
+<div id="hint">Drag a finger · Press skin · Turn on empty space</div><div id="rack" role="group" aria-label="Hand controls"></div><nav id="nav" aria-label="Studio"></nav>
 <aside id="panel" hidden><div id="panelhead"></div><div id="body"></div></aside></div>
 <input type="file" id="importer" hidden accept=".json,.manus"><input type="file" id="policy" hidden accept=".json">
 <script>'use strict';window.onerror=(m,u,l)=>{document.querySelector('#alert').hidden=false;document.querySelector('#alert').textContent=m+' · line '+l};const RIG=[
@@ -217,11 +224,12 @@ const rest=[0,0,0,0,-.045,0,.065, .065,.045,.145,.12, -.038,.052,.14,.08, 0,.115
  hi=[66,63,70,.43,.69,1.34,.32,...RIG.flatMap((f,i)=>i?[.255,1.43,1.71,1.16]:[1.42,.97,1.08,1.25])];
 // The archival M1 rig keeps its original limits, including saved weights.
 const studioMax=hi.map((x,k)=>k<11?x:[x,[1.502,1.52,1.534,1.54][(k-11)>>2],1.836,1.275][(k-11)&3])
-function kinematics(s){
+function kinematics(s,only=-1){
  let q=s.q,b=s.b,S=b.scale,p=q.slice(0,3),M=mm(rz(q[3]),mm(rx(-q[4]),ry(q[5]))),frames=[],axes=[ex,ey,ez,ez,mul(rz(q[3])[0],-1),M[1],M[1]],org=seq(D,()=>p);
  const root=[0,1,2,3,4,5], proxies=[];
  function proxy(c,r,i,j,chain,kind='pad'){proxies.push({c,r,i,j,chain,kind})}
  for(let i=0;i<5;i++){
+   if(only>=0&&i!==only)continue
    let f=RIG[i],g=b.fingers[i],k=j0(i),u=i>=3?(i-2)*.5:0,
    base=[f.base[0]*b.width*S,f.base[1]*b.length*S,(f.base[2]*b.depth-u*q[6]*19)*S],
    // The thumb follows a shallow saddle, with pronation coupled to opposition.
@@ -250,6 +258,7 @@ function kinematics(s){
      F=mm(F,rx(-q[h]));
      const L=f.len[j]*S*g.l[j],end=mad(P,F[1],L);
      segments.push({p:P,m:F,L,end,chain:chain.slice(),shift});
+     if(only>=0){P=end;continue}
      let rad=r*[.958,.86,.776][j]*(j===2?g.tip:1);
      const last=j===2?L-rad:L,first=j?2:(i?10:17),n=max(2,Math.ceil((last-first)/9)+1);
      for(let t=0;t<n;t++){
@@ -262,9 +271,9 @@ function kinematics(s){
      }
      P=end;
    }
-   frames.push({base:start,segments,tip:P,r,u,pre:mm(B,i?open:bind[i])})
+   frames[i]={base:start,segments,tip:P,r,u,pre:mm(B,i?open:bind[i])}
  }
- for(let x of [-23,-8,8,23])for(let y of [23,43,64]){
+ if(only<0)for(let x of [-23,-8,8,23])for(let y of [23,43,64]){
    let z=x<-15&&y<=43?-7:(x>15?-3:0);
    proxy(add(p,rot(M,[x*S*b.width,y*S*b.length,z*S*b.depth])),(x<-15&&y<50?13:11.5)*S*b.depth,-1,-1,root,'palm')
  }
@@ -376,17 +385,26 @@ function step(s,h=dt,observer=null){
    let seg=d.i>=0?K.frames[d.i].segments[d.j]:null,chain=seg?seg.chain:root,point=add(seg?seg.p:K.p,rot(seg?seg.m:K.M,d.offset));
    const F=limit(sub(mul(sub(d.target,point),d.type==='palm'?.23:.094),mul(vel(point,chain),.0025)),d.type==='palm'?10:3.3);
    d.point=point;d.F=F;
+   if(d.grip){
+     const z=d.o.screen(point)[2]
+     const delta=sub(d.o.unproject(d.xy[0],d.xy[1],d.z??z),point)
+     const n=d.indent?rot(seg?seg.m:K.M,d.indent.local):d.o.B[2]
+     const shear=mad(delta,n,-dot(delta,n))
+     d.F=d.moving?limit(mul(shear,seg?.18:.32),seg?1.63:3.85):[0,0,0]
+     if(d.indent)d.indent.n=n
+   }
    // A resting pointer in Pull presses inward. As the pointer travels
    // along the skin, the normal load yields to tangential traction.
    if(d.indent){
      const u=d.indent
-     u.depth+=.096*(u.amount*1.85-u.depth)
+     u.depth+=(1-exp(-h*31))*(u.amount*(d.grip?(seg?2.38:3.68):2.15)-u.depth)
      if(u.depth>.02){
        const N=.39*u.depth
        s.contacts.push({i:d.i,j:d.j,p:point,n:u.n,N,depth:u.depth,kind:'pad',type:'pointer'})
-       force(point,mul(u.n,N*.26),chain)
+       if(!d.grip)force(point,mul(u.n,N*.26),chain)
      }
    }
+   if(d.grip)continue
    if(seg){
      // Distal loads feed the arm through a supported wrist. A separate bounded flexion couple maps the screen's depth gesture.
      force(point,s.mech?mul(F,d.j===2&&engine(s)==='neural'?.23:.68):F,chain);
@@ -431,7 +449,7 @@ function step(s,h=dt,observer=null){
    // A bounded parallel position spring increases accuracy on deliberate
    // articulation. Contact still loads the joint and opposes its drive.
    if(k>=7&&on&&s.mech){
-     let gain=s.precision?1:s.steps<s.followUntil&&k>10?(s.assist??1.5):0
+     let gain=s.mech.tracking?.[(k-7)>>2]?3.3:s.precision?1:s.steps<s.followUntil&&k>10?(s.assist??1.5):0
      if(gain){
        const g=[560,600,370,224][(k-7)&3]*gain*s.active
        torque+=clamp(g*er,-1.25*M,1.25*M)
@@ -562,6 +580,18 @@ function interactiveStep(s){
 
 // Studio's authorable default. Keep the M1 reference body and saved projects intact.
 function studioBody(){
+ // Hand size is a preset. Never rescale old saved projects on import.
+ // Straight, nail-free dorsal lengths and joint breadths approximated on the
+ // actual skin against AIST L14–L18 and B05–B13. See tests/dimensions.cjs.
+ const b=taperedBody()
+ Object.assign(b,{firm:.78,stiff:.89})
+ b.fingers.forEach((f,i)=>{
+   f.width=[.998,.932,.918,.914,.928][i];f.tip=[1.017,1.008,1.037,1.031,1.043][i]
+   f.l=[[1.011,.965,.974],[.902,.916,.953],[.947,.965,.982],[.953,.972,.978],[.927,.942,.967]][i]
+ })
+ return b
+}
+function taperedBody(){
  const b=identity()
  Object.assign(b,{width:.961,depth:.91,wrist:.874,skin:'#d19881',red:.48,oil:.51,grain:.86,crease:.84,ridge:.81,vein:.27})
  b.fingers.forEach((f,i)=>{
@@ -650,8 +680,13 @@ function planStep(s){
    let x=m.slip[t],goal=+m.displaced[t]
    m.slip[t]=abs(x-goal)<.00015?goal:mix(x,goal,1-exp(-dt*(goal?18:12)))
  }
+ if(m.tracking)m.tracking.fill(false)
+ for(let d of s.drags)if(d.grip&&d.i>=0&&d.moving){
+   m.tracking??=Array(5).fill(false);m.tracking[d.i]=true
+   solveGrip(s,d)
+ }
  for(let k=0;k<D;k++)m.requested[k]=s.goals[k]
- if(engine(s)==='neural')for(let d of s.drags)if(d.i>=0&&d.j===2)selectReach(s,d,m)
+ if(engine(s)==='neural')for(let d of s.drags)if(!d.grip&&d.i>=0&&d.j===2)selectReach(s,d,m)
  for(let i=0;i<5;i++){
    const k=idx(i,0)
    m.motor[i]=.32*s.a[k]+.406*s.a[k+1]+.274*s.a[k+2]
@@ -673,7 +708,7 @@ function planStep(s){
      let i=(k-7)>>2,j=((k-7)&3)-1,[a,b]=jointRange(s,i,j)
      u=clamp(u,a,b)
    }
-   const rate=(k>=7&&s.steps<s.followUntil?(s.response||6):1)*(k>=7?[28,26,23,20][(k-7)&3]:19)
+   const rate=(k>=7&&m.tracking?.[(k-7)>>2]?5.4:k>=7&&s.steps<s.followUntil?(s.response||6):1)*(k>=7?[28,26,23,20][(k-7)&3]:19)
    const v=(m.speed[k]+dt*rate*rate*(u-m.command[k]))/(1+dt*rate)**2
    m.speed[k]=clamp(v,-7.2,7.2);m.command[k]+=dt*m.speed[k]
  }
@@ -1173,6 +1208,152 @@ function enableFine(s,k){
  s.fine[k]=true
 }
 
+// Pick a point ON the surface, and keep it in coordinates of the selected
+// phalanx. A normal drag follows a screen ray, with depth chosen by the
+// joint limits, motion prior and previous solution. Wheel / second pointer
+// can constrain the third dimension. All measurements below are in mm.
+function anchorPoint(K,a){
+ const h=a.i>=0?K.frames[a.i].segments[a.j]:null
+ return add(h?h.p:K.p,rot(h?h.m:K.M,a.offset))
+}
+function newGrip(s,o,hit,pressure=1){
+ const K=kinematics(s),a=anchor(K,hit.p,hit.i,hit.j)
+ const {i,j}=a,seg=i>=0?K.frames[i].segments[j]:null
+ a.grip=true;a.o=o;a.start=o.screen(hit.p);a.xy=a.start.slice(0,2);a.z=null;a.last=-1
+ a.home=s.goals.slice();a.initial=s.q.slice();a.pressure=pressure
+ a.pressOnly=i<0
+ if(i>=0){
+   a.startQ=s.q.slice(j0(i),j0(i)+4)
+   a.pose=a.startQ.slice()
+   a.reach=max(8,mag(sub(hit.p,K.frames[i].base)))
+   a.flexLength=dot(sub(hit.p,seg.p),seg.m[1])/seg.L
+ }
+ if(hit.mat===0){
+   let n=hit.normal||o.B[2]
+   if(dot(n,o.B[2])>0)n=mul(n,-1)
+   a.indent={depth:0,amount:pressure,n,local:inv(seg?seg.m:K.M,n)}
+ }
+ return a
+}
+function moveGrip(a,dx,dy,depth=null,pressure=a.pressure){
+ const o=a.o
+ a.xy=[a.start[0]+dx,a.start[1]+dy]
+ if(depth!==null)a.z=a.start[2]+clamp(depth,-112,112)
+ a.moving=hypot(dx,dy)>1.5||a.z!==null
+ a.target=o.unproject(a.xy[0],a.xy[1],a.z??a.start[2])
+ if(a.indent)a.indent.amount=pressure*(1-(a.i>=0?.62:.18)*smooth(hypot(dx,dy)/(o.scale*9)))
+ a.pending=true
+}
+// Bounded least squares in the picked bone chain. A smooth bend prior
+// only resolves ambiguous poses. Never prescribe flexion from drag distance.
+function solveGrip(s,a,force=false){
+ if(a.pressOnly||!a.moving)return
+ if(!force&&!a.pending&&s.steps-a.last<10)return
+ const {i,j,offset,o,startQ,xy}=a,k=j0(i),n=j+2
+ const state={b:s.b,q:s.q.slice(),mech:s.mech},warm=a.pose.slice()
+ const sample=x=>{
+   for(let r=0;r<4;r++)state.q[k+r]=x[r]
+   const K=kinematics(state,i),p=anchorPoint(K,a),v=o.screen(p)
+   return [(v[0]-xy[0])/o.scale,(v[1]-xy[1])/o.scale,a.z===null?0:(v[2]-a.z)*.84]
+ }
+ const project=x=>{
+   state.q[k+1]=x[1];state.q[k+2]=x[2]
+   for(let r=0;r<4;r++){
+     const [lo,hi]=jointRange(state,i,r-1)
+     x[r]=clamp(x[r],lo,hi)
+   }
+ }
+ const prior=i&&j===2&&engine(s)==='neural'
+ let ratio=[.315,.443,.242]
+ if(prior){
+   const controls=curlState(s.q),root=3*(i-1)
+   controls[i-1]=clamp(warm[1]+warm[2]+warm[3],.65,3.8)
+   const pred=jointInference(controls,controls,controls)
+   ratio=ratio.map((r,h)=>mix(r,clamp(pred[root+h]/controls[i-1],.13,.6),.42))
+ }
+ const prev=a.pending?warm:startQ
+ const residual=x=>{
+   const y=sample(x),d=x.map((r,l)=>r-startQ[l])
+   for(let r=0;r<n;r++){
+     y.push(d[r]*(!i?[2,3.8,3,3][r]:r===0?2.45:1.55))
+     y.push((x[r]-prev[r])*(a.pending?1.35:0))
+   }
+   if(i){
+     const alpha=clamp(a.flexLength*.98,.25,1)
+     if(j===2){
+       const total=d[1]+d[2]+d[3]
+       y.push(3.55*(d[1]-total*ratio[0]),4.1*(d[2]-total*ratio[1]),4.85*(d[3]-total*ratio[2]))
+       y.push(4.8*min(0,x[2]),4.1*min(0,x[1]+.06),5.2*min(0,x[3]))
+     }else if(j===1)y.push(3.55*(d[2]-d[1]*alpha))
+   }else{
+     y.push(4.6*(d[1]-.23*d[0]),3.55*(d[2]-.56*d[0]),3.64*(d[3]-.62*d[2]))
+   }
+   return y
+ }
+ const dp=(x,y)=>{let r=0;for(let l=0;l<x.length;l++)r+=x[l]*y[l];return r}
+ function fit(x,count){
+   project(x)
+   let y=residual(x),cost=dp(y,y),damp=5
+   for(let t=0;t<count;t++){
+     const J=seq(n,r=>{
+       const u=x.slice();u[r]+=.001
+       return residual(u).map((w,l)=>(w-y[l])*1000)
+     })
+     const rows=J.map((r,l)=>[...J.map((p,h)=>dp(r,p)+(l===h?damp:0)),-dp(y,r)])
+     for(let l=0;l<n;l++){
+       const diag=rows[l][l]
+       for(let h=l;h<=n;h++)rows[l][h]/=diag
+       for(let q=0;q<n;q++)if(q!==l){
+         const mul=rows[q][l]
+         for(let h=l;h<=n;h++)rows[q][h]-=mul*rows[l][h]
+       }
+     }
+     let trial=x.slice()
+     const factor=.25/max(.25,...rows.map(r=>abs(r[n])))
+     for(let r=0;r<n;r++)trial[r]+=rows[r][n]*factor
+     project(trial)
+     let next=residual(trial),v=dp(next,next)
+     if(v<cost){
+       const gap=cost-v;cost=v;x=trial;y=next;damp=max(1,damp*.52)
+       if(gap<.0002)break
+     }else{damp*=6;if(damp>1e5)break}
+   }
+   return {x,cost,miss:hypot(...y.slice(0,3))}
+ }
+ let best=fit(warm.slice(),a.pending||force?9:4)
+ // A front-on, straight digit can be at a stationary point. Try an
+ // anatomically flexed seed when the desired point lies inside the arc.
+ if(best.miss>1.35&&(a.pending||force)){
+   const seed=i?[warm[0],.71,.96,.5]:[.89,.12,.43,.27]
+   for(let r=n;r<4;r++)seed[r]=startQ[r]
+   const alt=fit(seed,10)
+   if(alt.cost+.12<best.cost)best=alt
+   if(best.miss>2.7){
+     const flat=fit(startQ.slice(),7)
+     if(flat.cost+.12<best.cost)best=flat
+   }
+ }
+ const x=best.x
+ // Unconstrained distal joints trail a proximal pull. Do not straighten
+ // a finger the author had already curled at its final joint.
+ if(j<2){
+   if(!j)x[2]=startQ[2]+(x[1]-startQ[1])*(i?.33:.47)
+   x[3]=startQ[3]+(x[2]-startQ[2])*(i?.64:.44)
+   project(x)
+ }
+ a.pose=x;a.last=s.steps;a.pending=false;a.miss=best.miss
+ for(let r=0;r<4;r++)s.goals[k+r]=x[r]
+}
+function releaseGrip(s,a,returnToStart){
+ if(a.i<0||!a.moving)return
+ if(!returnToStart&&a.pending)solveGrip(s,a,true)
+ const k=j0(a.i)
+ for(let r=0;r<4;r++){
+   if(returnToStart)s.goals[k+r]=a.home[k+r]
+   else enableFine(s,k+r)
+ }
+}
+
 // A co-rotating, layered volume inside each digit. In the straight material
 // frame (mm) a kinematic core carries a compliant cortex. Transport through
 // the moving phalanx frames happens once at rendering. The network supplies
@@ -1257,7 +1438,7 @@ function tissueMesh(){
    for(let a=0;a<6;a++)tet(o,o+ring[a],o+ring[(a+1)%6],k)
  }
  const init=new Float32Array(rest),array=()=>new Float32Array(init.length)
- return {palm,init,x:init.slice(),prev:init.slice(),v:array(),disp:array(),mass:new Float32Array(mass),guide,
+ return {palm,init,x:init.slice(),prev:init.slice(),v:array(),disp:array(),creep:array(),mass:new Float32Array(mass),guide,
    edges:new Float64Array(edges),vol:new Float64Array(vol),dl:new Float32Array(edges.length/3),dv:new Float32Array(vol.length/5),movement:0}
 }
 function relaxEdges(T,alpha){
@@ -1295,21 +1476,21 @@ function relaxVolume(T,alpha){
  }
 }
 function advanceTissue(s){
- const T=s.soft,{init,x,v,prev,disp,guide}=T,firm=s.b.firm,m=s.mech
+ const T=s.soft,{init,x,v,prev,disp,guide,creep}=T,firm=s.b.firm,m=s.mech
  const K=s.contacts.length||s.drags.length?kinematics(s):null
  const patches=seq(5,()=>[])
  if(K){
    for(let a of s.contacts)if(a.i>=0&&a.kind!=='nail'&&a.depth>0)
-     patches[a.i].push([a.p,a.n,min(1.95,a.depth*.78+.11*a.N)])
+     patches[a.i].push([a.p,a.n,min(3.2,a.depth*.97+.17*a.N)])
    for(let a of s.drags)if(a.i>=0&&a.point&&a.F)
-     patches[a.i].push([a.point,unit(a.F),min(2,mag(a.F)*.66)])
+     patches[a.i].push([a.point,unit(a.F),min(2.2,mag(a.F)*.76)])
  }
  prev.set(x)
  for(const g of guide){
    let i=g.i,k=g.g,j=idx(i,g.ip),bend=smooth(s.q[j]/1.58),sign=g.delta<0?-1:1
    const slide=clamp(m.excursion[i]/18,-.4,1),drive=clamp(s.v[j]*.11,-.66,.66)
-   let dx=g.side*bend*(g.body*.77+g.near*.38),
-   dy=-sign*g.body*bend*g.pulp*1.52+(slide+.46*drive)*(g.pulp*1.04-g.dorsal*.97),
+   let dx=g.side*bend*(g.body*1.04+g.near*.44),
+   dy=-sign*g.body*bend*g.pulp*1.69+(slide+.46*drive)*(g.pulp*1.22-g.dorsal*1.12),
    dz=bend*(.72*g.near*g.dorsal-.92*g.body*g.pulp)+.36*g.dorsal*m.back[i]
    if(patches[i].length){
      let f=K.frames[i],h=f.segments[g.bone]
@@ -1317,14 +1498,19 @@ function advanceTissue(s){
      for(let [source,dir,size] of patches[i]){
        let d=sub(p,source),w=dot(d,d)
        if(w>245)continue
-       const F=inv(h.m,dir),a=exp(-w/61)*size*2.35
-       dx+=a*F[0];dy+=a*F[1];dz+=a*F[2]
+       // Project the force in each moving local frame. A weaker tangential
+       // component redistributes the load into the rim of the contact.
+       const F=inv(h.m,dir),r=inv(h.m,mad(d,dir,-dot(d,dir)))
+       const a=exp(-w/67)*size*2.55,rim=exp(-w/105)*size*.116
+       dx+=a*F[0]+rim*r[0];dy+=a*F[1]+rim*r[1];dz+=a*F[2]+rim*r[2]
      }
    }
-   const coeff=.42,r=T.mass[k/3]/firm
+   const coeff=.408,r=T.mass[k/3]/firm
    for(let a=0;a<3;a++){
-      const n=k+a,b=clamp((a===0?dx:a===1?dy:dz)*r,-2.4,2.4)
-      x[n]+=.56*v[n]*softH+coeff*(init[n]+b-x[n])
+      const n=k+a,b=clamp((a===0?dx:a===1?dy:dz)*r,-3.85,3.85)
+      // Fast elastic and slower relaxing components, in material space.
+      creep[n]+=.161*(b-creep[n])
+      x[n]+=.55*v[n]*softH+coeff*(init[n]+.58*b+.42*creep[n]-x[n])
    }
  }
  // Thumb opposition loads the thenar pad. Cup and flexion load the
@@ -1332,8 +1518,8 @@ function advanceTissue(s){
  // through the volume even after the contact itself has been removed.
  const pad=[]
  if(K){
-   for(const c of s.contacts)if(c.i===-1&&c.depth>0)pad.push([inv(K.M,sub(c.p,K.p)),inv(K.M,c.n),min(2.4,c.depth+.12*c.N)])
-   for(const c of s.drags)if(c.i===-1&&c.point&&c.F)pad.push([inv(K.M,sub(c.point,K.p)),inv(K.M,unit(c.F)),min(2.7,.7*mag(c.F))])
+   for(const c of s.contacts)if(c.i===-1&&c.depth>0)pad.push([inv(K.M,sub(c.p,K.p)),inv(K.M,c.n),min(4.2,c.depth*1.18+.16*c.N)])
+   for(const c of s.drags)if(c.i===-1&&c.point&&c.F)pad.push([inv(K.M,sub(c.point,K.p)),inv(K.M,unit(c.F)),min(3.25,.84*mag(c.F))])
  }
  let curl=0
  for(let i=1;i<5;i++)curl+=clamp(s.q[idx(i,0)])*.25
@@ -1343,16 +1529,20 @@ function advanceTissue(s){
    let dx=1.35*h-.54*u,dy=.71*h-.81*p,dz=g.up?.26*p:-1.52*h-.98*u-.42*p
    for(const [center,dir,size] of pad){
      let X=g.x*b.width*S-center[0],Y=g.y*b.length*S-center[1],Z=g.z*b.depth*S-center[2]
-     const a=exp(-(X*X+Y*Y+Z*Z)/(156*S*S))*size*2.15
-     dx+=a*dir[0];dy+=a*dir[1];dz+=a*dir[2]
+     const a=exp(-(X*X+Y*Y+Z*Z)/(191*S*S))*size*3.1
+     const proj=X*dir[0]+Y*dir[1]+Z*dir[2]
+     dx+=a*(dir[0]+.043*(X-proj*dir[0]))
+     dy+=a*(dir[1]+.043*(Y-proj*dir[1]))
+     dz+=a*(dir[2]+.043*(Z-proj*dir[2]))
    }
    for(let a=0;a<3;a++){
-     const n=g.k+a,load=clamp((a===0?dx:a===1?dy:dz)*T.mass[g.k/3]/firm,-3,3)
-     x[n]+=.59*v[n]*softH+.37*(init[n]+load-x[n])
+     const n=g.k+a,load=clamp((a===0?dx:a===1?dy:dz)*T.mass[g.k/3]/firm,-6.8,6.8)
+     creep[n]+=.146*(load-creep[n])
+     x[n]+=.57*v[n]*softH+.42*(init[n]+.57*load+.43*creep[n]-x[n])
    }
  }
  T.dl.fill(0);T.dv.fill(0)
- for(let i=0;i<3;i++){relaxEdges(T,6.1/firm);relaxVolume(T,.68/firm)}
+ for(let i=0;i<3;i++){relaxEdges(T,8.35/firm);relaxVolume(T,.625/firm)}
  let speed=0
  for(let k=0;k<x.length;k++){
    let d=x[k]-prev[k];v[k]=d/softH;disp[k]=x[k]-init[k]
@@ -1376,6 +1566,9 @@ function decode(bytes){
    base[k+6]=x;base[k+7]=y;base[k+8]=z;base[k+9]=-1;
    for(let j=0;j<5;j++){
      let w=bytes[8+i*12+6+j]/255;if(!w)continue;
+     // Keep the proximal thumb's sliding sheet attached to the wrist.
+     // The first part of the metacarpal moves inside the thenar pad.
+     if(!j)w*=smooth((y-1.6)/23)
      let f=RIG[j],l=f.len,[u,v,t]=inv(bind[j],sub([x,y,z],f.base)),a=clamp(v/l[0],-1,1),b=clamp((v-l[0])/l[1]),c=clamp((v-l[0]-l[1])/l[2]);
      let joint=v<l[0]*.5?0:v<l[0]+l[1]*.575?1:2,d=v-(joint===0?0:joint===1?l[0]:l[0]+l[1]);
      // Wider inside joint bands distribute shortening. Distal and middle
@@ -1498,7 +1691,7 @@ function fillScene(G,s,K,anatomy=0){
  // Palm pressure must cross the junction with the thumb mound. The
  // strongest finger index can be 0 even where the palm owns most skin.
  const common=press.filter(c=>c.type!=='self')
- let pull=s.drags.filter(d=>d.F&&d.type!=='object'&&d.type!=='wrist')
+ let pull=s.drags.filter(d=>!d.grip&&d.F&&d.type!=='object'&&d.type!=='wrist')
  for(let j=0;j<G.n;j++){
    let k=j*stride,{x,y,z,weights,baseW,wrist}=mesh.skin[j],
    ux=x*S*mix(b.wrist,b.width,smooth(y/53)),uy=y*S*(y>0?b.length:1),
@@ -1528,6 +1721,11 @@ function fillScene(G,s,K,anatomy=0){
        uy-=S*grip*pad*(1-up)*1.48
        if(fold>0)uz-=S*fold*(1-up)*4.18*exp(-((x-2)**2/281+(y-55)**2/152))
        ux+=S*thenar*(2.48*s.q[7]+.38*grip)
+       const tension=smooth((s.q[7]-.14)/1.14)
+       const web=tension*(1-up)*smooth((-x-1)/17)*smooth((y-1)/24)*smooth((73-y)/26)
+       uz-=S*web*5.7
+       ux+=S*web*3.1
+       uy+=S*web*1.72
      }
      let a=baseW*wrist,bw=baseW-a;
      X=a*(p[0]+M[0][0]*ux+M[1][0]*uy+M[2][0]*uz)+bw*(ux+p[0]*clamp(1+y/130));
@@ -1593,7 +1791,7 @@ function fillScene(G,s,K,anatomy=0){
      if(D2>186)continue;
      let a=exp(-D2/(41+5*c.depth)),r=clamp((c.type==='self'?.33:.79)*c.depth,0,1.62)*a;
      if(c.type==='plane')r=max(r,(s.floor-Z)*smooth(c.N*8))
-     if(s.soft&&c.type!=='plane')r*=c.i<0?.82:.60
+     if(s.soft&&c.type!=='plane')r*=c.type==='pointer'?.21:c.i<0?.68:.51
      if(w>=cs.length)r*=smooth((baseW-.03)/.43)
      let g=a*r*.054;
      X+=r*c.n[0]+g*dx;Y+=r*c.n[1]+g*dy;Z+=r*c.n[2]+g*dz;force=max(force,clamp(a*c.N/1.35));
@@ -1614,6 +1812,7 @@ function fillScene(G,s,K,anatomy=0){
    V[k]=X;V[k+1]=Y;V[k+2]=Z;V[k+14]=force
  }
  easeWebs(G,s)
+ if(s.mech)shoreFlexion(G,s,K)
  if(s.mech)fitPalm(G,s,K)
  for(let i=0;i<5;i++){
    let f=frames[i],g=b.fingers[i];nailMesh(G,f,g,i);
@@ -1684,7 +1883,7 @@ function webGraph(mesh){
    const web=smooth((y-59)/17)*smooth((120-y-.204*max(x,0))/17)*(1-smooth((z+4)/13)*.57)
    blend[j]=max(thumb,web)*.699
    if(blend[j]>.002)rows.push(j)
-   const cup=smooth((-x-9)/11)*smooth((y-19)/12)*smooth((66-y)/15)
+   const cup=smooth((-x-9)/11)*smooth((y-19)/12)*smooth((78-y)/14)
    if(cup>.001)thumbPatch.push(j,cup*.654)
  }
  return {off,edges,tmp,blend,rows:new Uint32Array(rows),thumbPatch}
@@ -1730,7 +1929,8 @@ function easeWebs(G,s){
      n--
    }
  }
- if(s.q[7]>1.31)smoothPatch(G.webs.thumbPatch,23*smooth((s.q[7]-1.31)/.09))
+ if(s.q[8]>.61)smoothPatch(G.webs.thumbPatch,46*smooth((s.q[8]-.61)/.33))
+ if(s.q[7]>.43)smoothPatch(G.webs.thumbPatch,15*smooth((s.q[7]-.43)/.75)+17*smooth((s.q[7]-1.31)/.09))
 }
 
 
@@ -1810,8 +2010,8 @@ function fitPalm(G,s,K){
    if(curl<3.12)continue
    const w=smooth((curl-3.12)/.64)
    for(let j=1;j<=2;j++){
-     const g=f.segments[j],radius=f.r*(j===1?.92:.855*s.b.fingers[i].tip)
-     reach.push({a:mad(g.p,g.m[2],-.44*scale),d:g.m[1],L:g.L-(j===2?radius-1.71*scale:0),radius,w})
+     const g=f.segments[j],radius=f.r*(j===1?.92:.855*s.b.fingers[i].tip)+(i===1&&j===2?1.52*scale:0)
+     reach.push({a:mad(g.p,g.m[2],-.44*scale),d:g.m[1],L:g.L-(j===2?radius-(i===1?2.45:1.71)*scale:0),radius,w})
    }
  }
  if(!reach.length)return
@@ -1834,6 +2034,42 @@ function fitPalm(G,s,K){
      v[k]+=r*dx;v[k+1]+=r*dy;v[k+2]+=r*dz
      v[k+14]=max(v[k+14],influence*clamp(peak/(3*scale)))
    }
+ }
+}
+
+// The flexor surface at an MCP is shared by the palm and its neighbors.
+// Replace the lost thickness after web relaxation with one continuous
+// displacement field in space. A hard cutoff by vertex owner splits webs.
+function shoreFlexion(G,s,K){
+ const v=G.v,posts=[]
+ for(let i=1;i<=4;i++){
+   const h=smooth((s.q[idx(i,0)]-.42)/.92)
+   if(h<.001)continue
+   const f=K.frames[i],a=f.segments[0]
+   posts.push({a,inverse:1/f.r,gain:h*f.r,span:1/a.L})
+ }
+ if(!posts.length)return
+ for(let k=0;k<16*G.n;k+=16){
+   if(v[k+7]<32||v[k+7]>135)continue
+   let dx=0,dy=0,dz=0,w=0
+   for(const p of posts){
+     const a=p.a,X=v[k]-a.p[0],Y=v[k+1]-a.p[1],Z=v[k+2]-a.p[2]
+     const A=a.m[0],B=a.m[1],C=a.m[2]
+     const t=(X*B[0]+Y*B[1]+Z*B[2])*p.span
+     if(t<=0||t>=.8)continue
+     const u=(X*A[0]+Y*A[1]+Z*A[2])*p.inverse
+     if(abs(u)>1.65)continue
+     const z=(X*C[0]+Y*C[1]+Z*C[2])*p.inverse
+     if(z< -3||z>1.45)continue
+     const lane=1-smooth((abs(u)-.18)/1.44)
+     const depth=smooth((z+3)/2.8)*(1-smooth((z-.05)/.95))
+     const shaft=smooth((t-.03)/.29)*(1-smooth((t-.29)/.48))
+     const pad=p.gain*lane*shaft*depth*.89
+     dx-=C[0]*pad;dy-=C[1]*pad;dz-=C[2]*pad
+     w+=lane
+   }
+   const d=1/max(1,w)
+   v[k]+=dx*d;v[k+1]+=dy*d;v[k+2]+=dz*d
  }
 }
 
@@ -1885,7 +2121,7 @@ function pick(G,o,x,y){
    const val=k=>V[a+k]*u+V[b+k]*v+V[d+k]*t,mat=V[a+15];
    if(mat===3)continue;
    z=Z;let biggest=u>v&&u>t?a:v>t?b:d,i=mat===0&&val(13)<.39?-1:V[biggest+9];
-   hit={p:[val(0),val(1),val(2)],rest:[val(6),val(7),val(8)],mat,i,j:mat===1?2:mat===2?0:clamp(Math.floor(val(11)),0,2),z:Z,uv:[val(10),val(11)]}
+   hit={normal:unit([val(3),val(4),val(5)]),p:[val(0),val(1),val(2)],rest:[val(6),val(7),val(8)],mat,i,j:mat===1?2:mat===2?0:clamp(Math.floor(val(11)),0,2),z:Z,uv:[val(10),val(11)]}
  }
  return hit
 }
@@ -1959,7 +2195,13 @@ void main(){
    // tissue through flexion, opposition, scaling and manipulation.
    vec4 macro=mix(texture(microSkin,T.zw),texture(microSkin,T.xy),C.x);
    macro=(macro-vec4(128./255.))*C.y;
-   float f=smoothstep(.18,.83,E.x),pal=1.-C.x;
+   // Specifically desaturate the edge of the thenar chart. The wrist
+   // remains in the same colour family on both sides of the seam.
+   float baseEdge=(1.-smoothstep(-25.,-7.,R.x))*(1.-smoothstep(8.,53.,R.y));
+   float hemi=smoothstep(-14.,14.,R.z);
+   float hand=smoothstep(3.,41.,R.y);
+   macro.rgb=mix(macro.rgb,vec3(dot(macro.rgb,vec3(.39,.39,.22)))*.69,baseEdge*.82);
+   float f=smoothstep(.18,.83,E.x),pal=mix(1.-hemi,1.-C.x,hand);
    float endpad=smoothstep(2.03,2.77,t)*f;
    float dt=t-floor(t+.5), kn=bell(dt*6.2)*f*(1.-smoothstep(2.15,2.54,t));
    float flex=clamp(t<.5?P[23+id].x:t<1.5?P[23+id].y:P[23+id].z,0.,1.62);
@@ -1976,7 +2218,7 @@ void main(){
    float pore=(m.r-.5)*.043+(m.b-.5)*.028;
    float cell=bell((m.a-.5)*15.);
    float creaseGain=mix(1.,P[5].z,clamp(kn+.4*pal,0.,1.))*(1.+kn*flex*(pal*.135-.351));
-   float textureGain=.51*(1.-.33*endpad)*mix(1.,P[5].y,.33)*creaseGain;
+   float textureGain=.56*(1.-.33*endpad)*mix(1.,P[5].y,.33)*creaseGain;
    float veinMask=bell((R.y-36.)/41.)*C.x*(1.-f);
    float vascular=veinMask*(vein(R.xy,-9.,-.17,1.63)+vein(R.xy,-.4,.11,1.48)+vein(R.xy,13.,.18,1.32)+.73*vein(R.xy,7.,-.215,1.2));
    vec3 mottling=(macro.rgb-.026*vec3(1.,.32,-.2)*vascular*P[6].w)*textureGain;
@@ -1987,6 +2229,11 @@ void main(){
    base+=vec3(.034,-.016,-.016)*P[4].w*(kn*1.25+1.54*endpad+.74*b1+.46*b3+.35*pal);
    base+=vec3(.031,-.011,-.011)*endpad*(.68+.46*pal)*(.72+.68*b1)*P[4].w;
    base-=vec3(.076,.021,.004)*P[6].w*vascular;
+   // A narrow radial crease follows the heel of the thumb into the palm.
+   float thumbCrease=R.x+2.35+.0205*sq(R.y-32.)+.24*sin(.27*R.y);
+   float rootMask=pal*smoothstep(1.,23.,R.y)*(1.-smoothstep(39.,63.,R.y));
+   float rootLine=bell(thumbCrease/.76)+.42*bell((thumbCrease-1.6)/.49);
+   base*=1.-P[5].z*rootLine*rootMask*.095;
    float sidewall=abs(x)/mix(.569,.626,float(id==0));
    float arc=t-2.226-.051*sq(sidewall)-.07*sq(sq(sidewall))-.009*cos(digit*2.7)-.012*x*sin(digit*1.87+.48);
    float fold=bell(arc/.023)*bell(x/.66);
@@ -2424,7 +2671,7 @@ function button(parent,label,fn,active=null,icon='',only=false){
 }
 const block=$('body'),subtitle=t=>elem('h3',block,t),note=t=>elem('p',block,t),row=(cls='actions')=>elem('div',block,undefined,cls)
 let ranges=[],page='',seen=true,keep=true,selection=1,mode='move',layer=0,padMode='Draw',paper=null,recording=false,record=[],replaying=false,recStart=null,undoStack=[],redoStack=[],pending=null,tipTimer=null,hideTimer=null
-let user={followCamera:true,elastic:true,name:'Study 01',joint:1,auto:false,speed:1,precision:false,orbit:false,live:false,quality:innerWidth>700?0:1,curl:.18,spread:.08,opp:.12,radius:14,brush:'#efb888',size:.068,alpha:.96,erase:false,copy:0}
+let user={springBack:false,followCamera:true,elastic:true,name:'Study 01',joint:1,auto:false,speed:1,precision:false,orbit:false,live:false,quality:innerWidth>700?0:1,curl:.18,spread:.08,opp:.12,radius:14,brush:'#efb888',size:.068,alpha:.96,erase:false,copy:0}
 function toast(msg,ttl=2400){
  clearTimeout(tipTimer);$('alert').textContent=msg;$('alert').hidden=false
  if(ttl)tipTimer=setTimeout(()=>$('alert').hidden=true,ttl)
@@ -2479,7 +2726,7 @@ function range(label,obj,key,lim,stepSize=.01,edit=false,cb=null){
  let [a,b]=lim;bar.type='range';num.type='number';bar.id='sl'+ranges.length;lbl.htmlFor=bar.id
  for(let e of [bar,num]){e.min=a;e.max=b;e.step=stepSize;e.setAttribute('aria-label',label+(e===num?' value':''))}
  function sync(){let v=clamp(obj[key],a,b);num.value=+v.toFixed(4);bar.value=v;bar.style.setProperty('--part',100*(v-a)/(b-a)+'%')}
- function update(e){if(!Number.isFinite(e.valueAsNumber))return;if(edit)before();obj[key]=clamp(e.valueAsNumber,a,b);if(cb)cb(obj[key]);refresh();sync()}
+ function update(e){if(!Number.isFinite(e.valueAsNumber))return;if(edit)before();obj[key]=clamp(e.valueAsNumber,a,b);if(cb)cb(obj[key]);refresh();sync();if(page==='Shape')ranges.forEach(f=>f())}
  bar.oninput=()=>update(bar);bar.onchange=()=>commit();num.onchange=()=>{update(num);sync();commit()}
  ranges.push(sync);sync()
 }
@@ -2628,7 +2875,7 @@ function padControls(){
  button(row(),'Export paint PNG',()=>{let png=makeCanvas(256,256);png.getContext('2d').drawImage(nails,-256*selection,0);png.toBlob(blob=>saveAs(digits[selection]+'.png',blob))})
 }
 function populate(preserve=false){
- sliderFinger=null;syncStrip()
+ syncStrip()
  if(!page)return
  let scroll=preserve?block.scrollTop:0,head=$('panelhead'),b=s.b,f=b.fingers[selection],n=f.nail
  ranges=[];paper=null;block.replaceChildren();head.replaceChildren()
@@ -2643,7 +2890,7 @@ function populate(preserve=false){
  button(head,'Close',()=>openPanel(''),null,'Close',true)
  function edit(o,k,label,limits,ss=.01,cb=null){range(label,o,k,limits[k],ss,true,cb)}
  if(page==='Motion'){
-   bendRows()
+   fingerRows()
    let moves=row()
    for(let name of ['Open','Pinch','Curl','Rest'])button(moves,name,()=>playAction(name))
    moves=row()
@@ -2655,7 +2902,7 @@ function populate(preserve=false){
    elem('div',block,'').id='engine'
    let r=row();button(r,user.live?'Stop sequence':'Run sequence',captureToggle,user.live)
    button(r,'Reset pose',()=>{if(recording)finishRecording();clearPointers();let b=s.b,net=s.net;s=world(b,net);s.soft=user.elastic?tissueMesh():null;s.mode='neural';mechanics(s);stopAction();paused=false;populate(true);topTools();refresh()})
-   note('Choose Joints to pose one hinge. Use Bend for the whole finger and Pull to press the skin. Play cycles through grips and four thumb touches.')
+   note('Grab a fingertip or a segment and move it. Hold two fingers separately to pose both. For depth, keep holding the finger and scroll, or slide a second touch up or down on the background. Press and drag the palm to move the skin.')
    let clips=row()
    button(clips,'Recorded study',()=>playAction('Capture'))
    button(clips,'Original sequence',()=>playAction('Sequence'))
@@ -2678,11 +2925,18 @@ function populate(preserve=false){
    pickDigit()
    let r=row();button(r,'Focus digit',focusNail);button(r,'Whole hand',resetCamera)
    subtitle(digits[selection]+' proportions')
+   const ruler=elem('output',block,'','jointReadout')
+   const measure=()=>{
+      const i=selection,arr=RIG[i].len.map((v,k)=>v*f.l[k]*b.scale)
+      const length=arr.slice(i?0:1).reduce((a,b)=>a+b)
+      ruler.textContent='Knuckle to tip   '+length.toFixed(1)+' mm'
+   }
+   ranges.push(measure);measure()
    for(let i=0;i<3;i++)range(['Base length','Middle length','Tip length'][i],f.l,i,[.87,1.13],.005,true)
    for(let [k,label] of [['width','Digit width'],['tip','Pad fullness'],['rest','Rest angle']])edit(f,k,label,fingerLimits,.005)
    subtitle('Hand and wrist')
    const profiles=row()
-   for(const [label,buildBody] of [['Tapered',studioBody],['Classic',identity]]){
+   for(const [label,buildBody] of [['Natural',studioBody],['Tapered',taperedBody],['Classic',identity]]){
      button(profiles,label,()=>{
        const preset=buildBody()
        alter(()=>{
@@ -2782,7 +3036,7 @@ function populate(preserve=false){
    choice(['108k triangles','48k triangles'],user.quality,i=>{user.quality=i;G=stage(decode(unpack(i)));resize();refresh()})
    note('Drag the background to orbit. Pinch or scroll to zoom. Two fingers on empty space pan the camera. In Pull mode, use two fingers on the hand to pull two points.')
    subtitle('Keyboard')
-   note('T shows tendons. B, J, P and O select Bend, Joints, Pull or Orbit. Keys 1–5 select a finger. W opens and S bends. M reveals tools. Escape closes them. Space pauses. Arrow keys orbit. + and − zoom. R frames the hand. Ctrl Z and Ctrl Shift Z undo and redo edits.')
+   note('T shows tendons. G, J, P and O select Grab, Joints, Pull or Orbit. Keys 1–5 select a finger. W opens and S bends. M reveals tools. Escape closes them. Space pauses. Arrow keys orbit. + and − zoom. R frames the hand. Ctrl Z and Ctrl Shift Z undo and redo edits.')
  }else if(page==='Project'){
    let r=row('row');elem('label',r,'Name');let input=elem('input',r);input.type='text';input.setAttribute('aria-label','Project name');input.value=user.name;input.maxLength=64;input.oninput=()=>user.name=input.value||'Untitled'
    let a=row();button(a,'Export project',()=>{let str=serialize();try{parseProject(str);saveAs(user.name.replace(/[^\w.-]/g,'-')+'.manus',str)}catch{toast('Project exceeds the portable format limits. Undo recent strokes.')}}).className='emph'
@@ -2873,11 +3127,10 @@ function traceControls(){
  note(replaying?'Review uses recorded states. The live hand waits while you scrub. Trimming changes the export only.':'Records 30 seconds at 60 samples/s. The starting appearance is used for review. No camera input or automatic training.')
 }
 
-// One consistent gesture for each job. Moving a pointer in Bend changes the
-// goal and releasing holds it. Pull keeps the original spring attachment.
-let hinge=1,tool='Bend',wideSheet=false,activeFinger=null,sliderFinger=null
+// Direct contact is the default. Keep key nudges and fine joint editing available.
+let hinge=1,tool='Grab',wideSheet=false,activeFinger=null
 const stripTools=[],hintText={
- Bend:'Drag a finger down to bend · Up to open',
+ Grab:'Drag a finger · Press skin · Turn on empty space',
  Joints:'Drag a dot down to bend · Up to open · Sideways at the base to spread',
  Pull:'Hold to indent skin · Drag to pull',
  Orbit:'Drag anywhere to turn · Pinch or scroll to zoom'
@@ -2919,7 +3172,7 @@ function captureToggle(){
 }
 function setupStrip(){
  const rack=$('rack')
- for(let key of ['Bend','Joints','Pull','Orbit'])stripTools.push([key,button(rack,key,()=>selectTool(key),key===tool)])
+ for(let key of ['Grab','Joints','Pull','Orbit'])stripTools.push([key,button(rack,key,()=>selectTool(key),key===tool)])
  button(rack,'Tendons',toggleBands,false,'Fibres').id='anatomyKey'
  button(rack,'Play',captureToggle,false,'Resume').id='motionKey';syncStrip()
 }
@@ -2972,7 +3225,7 @@ function dialSet(d,value,offset=0){
  refresh()
 }
 function approachingTip(o,x,y,e){
- if(tool!=='Bend'||mode!=='move'||replaying)return null
+ if(tool!=='Grab'||mode!=='move'||replaying)return null
  let nearest=e.pointerType==='touch'?24:13,hit=null
  for(let [i,f] of kinematics(s).frames.entries()){
    let p=lerp(f.segments[2].p,f.tip,.65),t=o.screen(p),gap=hypot(x-t[0],y-t[1])
@@ -2980,39 +3233,70 @@ function approachingTip(o,x,y,e){
  }
  return hit
 }
-function startDial(d,i){
- d.kind='bend';d.dial=dialStart(i)
- selectDigit(i);activeFinger=d
- d.travel=clamp(min(innerHeight*.245,innerWidth*.45),94,223)
- d.dir=dot(viewport().B[0],kinematics(s).frames[i].pre[0])<0?-1:1
+function pointerPressure(e){
+ if(e.pointerType==='pen')return clamp(.14+e.pressure*1.24,.15,1.14)
+ return e.pointerType==='touch'&&e.pressure>0?clamp(.65+e.pressure*.7,.72,1.13):1
 }
-function bendRows(){
+function startGrab(d,e,o){
+ haltMotion()
+ const h=d.hit
+ if(h.i>=0){
+    // Start from the visible pose, even midway through a gesture.
+    if(!s.drags.length){
+      s.precision=true;s.fine=null;mechanics(s).trim=null
+      for(let k=7;k<D;k++)s.goals[k]=s.q[k]
+    }
+    selectDigit(h.i)
+ }
+ d.kind='grab'
+ const a=d.constraint=newGrip(s,o,h,pointerPressure(e))
+ a.spring=user.springBack
+ s.drags.push(a)
+ refresh()
+}
+function grabDepth(d,value){
+ const a=d.constraint
+ if(!a||!s.drags.includes(a))return
+ d.moved=true
+ moveGrip(a,d.px-d.x,d.py-d.y,value)
+ refresh()
+}
+function fingerRows(){
  const picker=row('segments')
  for(let i=0;i<5;i++)button(picker,digits[i],()=>selectDigit(i),selection===i)
  if(tool==='Joints'){jointRows();return}
- const b=row('flexbar')
- const l=elem('label',b,'Bend'),o=elem('output',b),r=elem('input',b)
- l.htmlFor=r.id='fingerBend';r.type='range';r.min=0;r.max=100;r.step=1;r.setAttribute('aria-label','Bend '+digits[selection])
- const read=()=>{let q=s.goals
-   let f=selection?curlState(q)[selection-1]/bendSpan(selection):q[7]/1.26
-   if(!sliderFinger)r.value=Math.round(100*clamp(f))
-   o.textContent=r.value+'%';r.style.setProperty('--part',r.value+'%')
+ if(tool==='Grab'){
+    choice(['Hold pose','Spring back'],+user.springBack,j=>user.springBack=!!j)
+    const out=elem('output',block,'','jointReadout')
+    const update=()=>{
+      const i=selection,t=jointNames(i).map((n,j)=>n+'  '+Math.round(s.q[idx(i,j)]/radian)+'°')
+      out.textContent=t.join('     ')
+    }
+    ranges.push(update);update()
  }
- r.oninput=()=>{if(!sliderFinger)sliderFinger=dialStart(selection);dialSet(sliderFinger,+r.value/100);read()}
- r.onchange=r.onpointercancel=r.onblur=()=>sliderFinger=null
- ranges.push(read);read()
 }
 function focusMark(K){
  if(tool==='Joints'&&mode==='move'&&seen&&!replaying){jointMarkers(K);return}
- const d=activeFinger
- if(!d||!d.moved||d.multi||!seen||replaying)return
- const i=d.dial.i,f=K.frames[i],o=viewport(),[x,y]=o.screen(lerp(f.segments[2].p,f.tip,.60))
- const r=clamp(o.scale*f.r+5,16,44)
- ctx.lineWidth=1.5;ctx.strokeStyle='#ffe2bc';ctx.beginPath();ctx.arc(x,y,r,0,PI*2);ctx.stroke()
- const key=digits[i]+'  '+Math.round(100*d.dial.amount)+'%'
- let u=clamp(d.px,64,innerWidth-64),v=clamp(min(y-r-32,d.py-71),76,innerHeight-115)
- ctx.fillStyle='#171612ef';ctx.beginPath();ctx.roundRect(u-56,v-16,112,32,16);ctx.fill()
- ctx.fillStyle='#fff0dc';ctx.font='500 13px system-ui';ctx.textAlign='center';ctx.fillText(key,u,v+5);ctx.textAlign='start'
+ if(tool!=='Grab'||!seen||replaying)return
+ const o=viewport()
+ for(const d of touch.values()){
+   if(d.kind!=='grab'||d.multi)continue
+   const a=d.constraint,[x,y]=o.screen(anchorPoint(K,a)),[u,v]=a.xy
+   const gap=hypot(u-x,v-y)
+   ctx.save()
+   if(gap>9&&a.i>=0){
+     ctx.lineWidth=1.5;ctx.strokeStyle='#ffdec5bd'
+     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke()
+     ctx.beginPath();ctx.arc(u,v,4.5,0,PI*2);ctx.stroke()
+   }
+   ctx.lineWidth=1.6;ctx.strokeStyle='#fff0dc'
+   ctx.beginPath();ctx.arc(x,y,10+clamp((a.indent?.depth||0)*2,0,8),0,2*PI);ctx.stroke()
+   if(a.z!==null){
+     ctx.fillStyle='#ffecd6';ctx.font='500 13px system-ui';ctx.textAlign='center'
+     ctx.fillText('Depth  '+Math.round(a.z-a.start[2])+' mm',clamp(x,65,innerWidth-65),max(y-40,72))
+   }
+   ctx.restore()
+ }
 }
 
 // A second instance at phone dimensions lets a desktop author rehearse a
@@ -3227,9 +3511,15 @@ function padEvents(p){
  p.onpointermove=e=>{if(e.pointerId===id)paint(e,false)}
  p.onpointercancel=p.onpointerup=p.onlostpointercapture=e=>{if(e.pointerId===id){id=null;commit()}}
 }
-function clearPointers(){activeFinger=null;sliderFinger=null;s.drags=[];touch.clear();camGesture=null;commit()}
+function clearPointers(){
+ for(let a of s.drags)if(a.grip)releaseGrip(s,a,true)
+ activeFinger=null;s.drags=[];touch.clear();camGesture=null;commit()}
 function endTouch(e){
  let d=touch.get(e.pointerId);if(!d)return
+ if(d.kind==='grab'){
+   releaseGrip(s,d.constraint,d.constraint.spring||e.type!=='pointerup')
+   for(const p of touch.values())if(p.parent===d)p.kind='idle'
+ }
  if(activeFinger===d)activeFinger=null;touch.delete(e.pointerId);s.drags=s.drags.filter(x=>x!==d.constraint)
  if(e.type==='pointerup'&&!d.moved&&!d.multi){
    if(d.kind==='orbit'){if(!seen)wake();else if(page)openPanel('');else wake()}
@@ -3248,7 +3538,14 @@ function startTouch(e){
  let x=e.clientX,y=e.clientY,O=viewport(),hit=(mode==='move'&&tool==='Orbit'?null:jointHit(O,x,y,e)||pick(G,O,x,y)||approachingTip(O,x,y,e)),d={x,y,px:x,py:y,hit,kind:'orbit',cam:dup(C)}
  if(replaying||e.button!==0||e.altKey)hit=d.hit=null
  touch.set(e.pointerId,d)
- if(touch.size>1&&(tool!=='Pull'||!hit||Array.from(touch.values()).some(p=>!p.hit)||['skin','nail','sculpt'].includes(mode))){
+ const direct=tool==='Grab'&&mode==='move'&&!replaying
+ const others=Array.from(touch.values()).filter(v=>v!==d)
+ const held=others.find(v=>v.kind==='grab'&&v.hit.i>=0)
+ if(direct&&held&&(!hit||hit.i<0||others.some(v=>v.kind==='grab'&&v.hit.i===hit.i))){
+   d.kind='depth';d.parent=held;d.origin=(held.constraint.z??held.constraint.start[2])-held.constraint.start[2];return
+ }
+ const separate=direct&&hit&&hit.mat!==4&&others.every(p=>p.kind==='grab'||p.kind==='depth')
+ if(touch.size>1&&!separate&&(tool!=='Pull'||!hit||Array.from(touch.values()).some(p=>!p.hit)||['skin','nail','sculpt'].includes(mode))){
    if(touch.size===2){
      const [a,b]=[...touch.values()];a.multi=b.multi=true;s.drags=[];activeFinger=null
      camGesture={distance:max(1,hypot(a.px-b.px,a.py-b.py)),x:(a.px+b.px)*.5,y:(a.py+b.py)*.5,c:dup(C),O}
@@ -3271,8 +3568,8 @@ function startTouch(e){
      startJoint(d,i,j)
    }else if(tool==='Joints'&&mat!==4){
      d.kind='orbit'
-   }else if(tool==='Bend'&&i>=0&&mat!==4){
-     startDial(d,i)
+   }else if(direct&&mat!==4){
+     startGrab(d,e,O)
    }else{
      s.precision=false;s.fine=null
      let K=kinematics(s),a=mat===4&&s.object?{type:'object',target:p,offset:inv(s.object.R,sub(p,s.object.p))}:anchor(K,p,i,j)
@@ -3300,14 +3597,17 @@ function skinUV(hit){
 function moveTouch(e){
  let d=touch.get(e.pointerId);if(!d)return
  let x=e.clientX,y=e.clientY,dx=x-d.x,dy=y-d.y,o=viewport()
- d.px=x;d.py=y;if(hypot(dx,dy)>3)d.moved=true
+ d.px=x;d.py=y;if(hypot(dx,dy)>(d.kind==='grab'?1.5:3))d.moved=true
  if(camGesture&&touch.size>=2){
    steerView()
    let [a,b]=[...touch.values()],g=camGesture,r=max(6,hypot(a.px-b.px,a.py-b.py));C.span=clamp(g.c.span*g.distance/r,27,440)
    let p=g.O.unproject(g.x,g.y,0),q=g.O.unproject((a.px+b.px)/2,(a.py+b.py)/2,0)
    C.center=add(g.c.center,sub(p,q));dirty=true;return
  }
- if(!d.moved)return
+ if(!d.moved){
+   if(d.kind==='grab'&&d.constraint.indent)d.constraint.indent.amount=pointerPressure(e)
+   return
+ }
  if(d.kind==='orbit'){
    steerView()
    if(e.buttons===2||e.shiftKey||user.orbit){
@@ -3316,9 +3616,10 @@ function moveTouch(e){
    dirty=true
  }else if(d.kind==='hinge'){
    moveJoint(d,dx,dy)
- }else if(d.kind==='bend'){
-   dialSet(d.dial,d.dial.initial+dy/d.travel,clamp(d.dir*dx/d.travel*.42,-.33,.33))
-   if(page==='Motion')ranges.forEach(f=>f())
+ }else if(d.kind==='grab'){
+   moveGrip(d.constraint,dx,dy,null,pointerPressure(e));refresh()
+ }else if(d.kind==='depth'){
+   grabDepth(d.parent,d.origin-dy/o.scale)
  }else if(d.kind==='physical'){
    let a=d.constraint,K=d.K,p=o.unproject(x,y,d.hit.z)
    if(a.indent)a.indent.amount=(1-smooth(hypot(dx,dy)/24))*(e.pointerType==='pen'?clamp(e.pressure*1.6,.15,1):1)
@@ -3377,10 +3678,6 @@ function advance(){
    if(!s.action&&page==='Motion')ranges.forEach(f=>f())
  }
  if(C.flight)frameGesture(C,s.time)
- if(activeFinger?.kind==='bend'&&activeFinger.moved&&!activeFinger.multi){
-   const d=activeFinger
-   dialSet(d.dial,d.dial.amount,clamp(d.dir*(d.px-d.x)/d.travel*.42,-.33,.33))
- }
  interactiveStep(s)
  if(recording&&s.steps%4===0){
    record.push({t:s.time,q:s.q.slice(),v:s.v.slice(),target:s.goals.slice(),soft:s.soft?{disp:s.soft.disp.slice()}:null,mech:dup({...s.mech,trace:undefined}),drive:s.drive.slice(),a:s.a.slice(),engine:engine(s),floor:s.floor,peak:s.peak,fixture:s.fixture,policy:engine(s)==='neural'?(s.net.benchmark?.fingerprint||'epoch '+s.net.epoch):null,object:s.object?dup(s.object):null,contacts:s.contacts})
@@ -3423,7 +3720,7 @@ function tick(t){
  }else if(gpu.fallback&&!fineFrame&&!document.hidden&&t-lastChange>210&&!touch.size){
    sampleSize(true);drawFrame()
  }
- if(t-lastText>160){statusText();if(page==='Motion'&&s.action&&!touch.size)ranges.forEach(f=>f());lastText=t}
+ if(t-lastText>160){statusText();if(page==='Motion'&&((tool==='Grab'&&!replaying)||(s.action&&!touch.size)))ranges.forEach(f=>f());lastText=t}
  requestAnimationFrame(tick)
 }
 async function loadFile(e,isPolicy){
@@ -3480,7 +3777,14 @@ function boot(){
  can.addEventListener('webglcontextrestored',()=>{gpu=renderer(can,unpack(2));loadMaterial();paused=false;refresh(true);toast('Display recovered')})
  can.oncontextmenu=e=>e.preventDefault()
  can.onpointerdown=startTouch;can.onpointermove=moveTouch;can.onpointerup=can.onpointercancel=can.onlostpointercapture=endTouch
- can.addEventListener('wheel',e=>{e.preventDefault();steerView();C.span=clamp(C.span*exp(.001*e.deltaY),27,440);dirty=true},{passive:false})
+ can.addEventListener('wheel',e=>{e.preventDefault()
+   const d=[...touch.values()].find(d=>d.kind==='grab'&&d.hit.i>=0)
+   if(d){
+     const a=d.constraint
+     grabDepth(d,(a.z??a.start[2])-clamp(e.deltaY*(e.deltaMode===1?2.4:.11),-16,16))
+     return
+   }
+   steerView();C.span=clamp(C.span*exp(.001*e.deltaY),27,440);dirty=true},{passive:false})
  $('importer').onchange=e=>loadFile(e,false);$('policy').onchange=e=>loadFile(e,true)
  addEventListener('blur',clearPointers);addEventListener('resize',()=>{clearPointers();resize()})
  document.addEventListener('visibilitychange',()=>{clearPointers();clock=prevTime=0})
@@ -3491,7 +3795,7 @@ function boot(){
    if(!e.metaKey&&!e.ctrlKey&&!e.altKey){
      const key=e.key.toLowerCase()
      if(key==='t'){wake();toggleBands();return}
-     if(['b','j','p','o'].includes(key)){wake();selectTool(({b:'Bend',j:'Joints',p:'Pull',o:'Orbit'})[key]);return}
+     if(['b','g','j','p','o'].includes(key)){wake();selectTool(({b:'Grab',g:'Grab',j:'Joints',p:'Pull',o:'Orbit'})[key]);return}
      if(/^[1-5]$/.test(key)){selectDigit(+key-1);toast(digits[selection]+'  ·  W opens, S bends',1350);return}
      if((key==='w'||key==='s')&&!replaying){const sign=key==='w'?-1:1
        if(tool==='Joints'){let k=idx(selection,hinge);setHinge(selection,hinge,s.goals[k]+sign*(e.shiftKey?1:5)*radian)}
