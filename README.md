@@ -1,6 +1,6 @@
-# MANUS · Studio 1.7
+# MANUS · Studio 1.7.1
 
-[Open MANUS Studio](https://federiconassi15.github.io/manus/?studio=1.7) · [Earlier controller trials](https://federiconassi15.github.io/manus/replay/)
+[Open MANUS Studio](https://federiconassi15.github.io/manus/?studio=1.7.1) · [Earlier controller trials](https://federiconassi15.github.io/manus/replay/)
 
 An editable right hand. Motion, contact and rendering run locally in the browser.
 
@@ -17,7 +17,7 @@ An editable right hand. Motion, contact and rendering run locally in the browser
 
 ## Method and limitations
 
-A bounded inverse kinematics solver projects the grabbed segment through the current camera and uses the selected point as the target. For a fingertip grab on a long finger, the neural mode uses the Flow network as a pose preference. Contacts, joint limits and motors still constrain the result. Single-view depth is ambiguous. The skin uses a 3,120-tetrahedron lattice with fast and slow relaxation and additional surface corrections around the joints, thumb and palm. Skin texture uses an AI-generated reference.
+A bounded inverse kinematics solver projects the grabbed segment through the current camera and uses the selected point as the target. For a fingertip grab on a long finger, the neural mode uses the Flow network as a pose preference. Contacts, joint limits and motors still constrain the result. Single-view depth is ambiguous. In angled views a pull toward the knuckle can look like backward extension. Grab now prefers a forward curl when this happens. Use Joints or set depth to guide an unusual pose. The skin uses a 3,120-tetrahedron lattice with fast and slow relaxation and additional surface corrections around the joints, thumb and palm. Skin texture uses an AI-generated reference.
 
 The Natural preset approximates female means for dorsal finger lengths and transverse joint widths in the AIST [length](https://www.airc.aist.go.jp/dhrt/hand/data/L.pdf) and [breadth](https://www.airc.aist.go.jp/dhrt/hand/data/B.pdf) tables. The mesh and rig landmarks only approximate those of a real hand. This is one editable profile.
 

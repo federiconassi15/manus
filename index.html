@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><title>MANUS · Studio 1.7 · FED-005</title><style>:root{color-scheme:dark;--text:#f4efe9;--dim:#b5aea7;--line:#393734;--brass:#ebbb96;--ui:#151515;--button:#252422;--bottom:max(18px,env(safe-area-inset-bottom));font:14px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000"><title>MANUS · Studio 1.7.1 · FED-005</title><style>:root{color-scheme:dark;--text:#f4efe9;--dim:#b5aea7;--line:#393734;--brass:#ebbb96;--ui:#151515;--button:#252422;--bottom:max(18px,env(safe-area-inset-bottom));font:14px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
 *,*:before,*:after{box-sizing:border-box}
 html,body{margin:0;overscroll-behavior:none;height:100%;overflow:hidden;background:#000;color:var(--text);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 button,input,select{font:inherit;color:inherit;accent-color:var(--brass)}
@@ -189,7 +189,7 @@ input[type=number]{min-height:44px}
 </style></head>
 <body><main id="stage"><canvas id="scene" tabindex="0" aria-label="Interactive right hand. Grab any part of a finger. Drag it into place. Hold and scroll to move in depth. Press J for joint handles. Keys 1 through 5 choose a digit, W opens and S curls. T shows tendons. Drag the background to turn the view. Press M for controls."></canvas><canvas id="overlay"></canvas></main>
 <div id="alert" role="status">Preparing the hand…</div>
-<div id="chrome"><header><div id="brand"><strong>MANUS</strong><small>STUDIO 1.7</small></div><div id="quick"></div></header>
+<div id="chrome"><header><div id="brand"><strong>MANUS</strong><small>STUDIO 1.7.1</small></div><div id="quick"></div></header>
 <div id="hint">Drag a finger · Press skin · Turn on empty space</div><div id="rack" role="group" aria-label="Hand controls"></div><nav id="nav" aria-label="Studio"></nav>
 <aside id="panel" hidden><div id="panelhead"></div><div id="body"></div></aside></div>
 <input type="file" id="importer" hidden accept=".json,.manus"><input type="file" id="policy" hidden accept=".json">
@@ -1226,6 +1226,12 @@ function newGrip(s,o,hit,pressure=1){
    a.startQ=s.q.slice(j0(i),j0(i)+4)
    a.pose=a.startQ.slice()
    a.reach=max(8,mag(sub(hit.p,K.frames[i].base)))
+   // Measure how much shortening of the projected ray is ambiguous.
+   // From the side, or with an explicit depth, the user resolves this.
+   const f=K.frames[i],b=o.screen(f.base)
+   const axis=sub(a.start,b),len=hypot(axis[0],axis[1])
+   a.axis=[axis[0]/max(1,len),axis[1]/max(1,len)]
+   a.frontal=abs(dot(f.pre[2],o.B[2]))*smooth(len/(.71*o.scale*a.reach))
    a.flexLength=dot(sub(hit.p,seg.p),seg.m[1])/seg.L
  }
  if(hit.mat===0){
@@ -1239,7 +1245,7 @@ function moveGrip(a,dx,dy,depth=null,pressure=a.pressure){
  const o=a.o
  a.xy=[a.start[0]+dx,a.start[1]+dy]
  if(depth!==null)a.z=a.start[2]+clamp(depth,-112,112)
- a.moving=hypot(dx,dy)>1.5||a.z!==null
+ a.moving=!!a.moving||hypot(dx,dy)>1.5||a.z!==null
  a.target=o.unproject(a.xy[0],a.xy[1],a.z??a.start[2])
  if(a.indent)a.indent.amount=pressure*(1-(a.i>=0?.62:.18)*smooth(hypot(dx,dy)/(o.scale*9)))
  a.pending=true
@@ -1272,6 +1278,11 @@ function solveGrip(s,a,force=false){
    ratio=ratio.map((r,h)=>mix(r,clamp(pred[root+h]/controls[i-1],.13,.6),.42))
  }
  const prev=a.pending?warm:startQ
+ // Near extension the screen projection is two-valued. A pull toward
+ // the knuckle can look closest to an overextended finger even though
+ // that branch ends immediately. Use shortening to infer a rough bend
+ // in the flexion plane only if ray fitting stalls or selects that branch.
+ let bias=0,arc=0
  const residual=x=>{
    const y=sample(x),d=x.map((r,l)=>r-startQ[l])
    for(let r=0;r<n;r++){
@@ -1279,6 +1290,12 @@ function solveGrip(s,a,force=false){
      y.push((x[r]-prev[r])*(a.pending?1.35:0))
    }
    if(i){
+     if(bias){
+       const bend=d[1]+(j?d[2]*clamp(a.flexLength*.42,.10,.55):0)+(j===2?d[2]*.16+d[3]*.16:0)
+       y.push(bias*(bend-arc))
+       if(j===1)y.push(.54*bias*(d[2]-d[1]*(.3+.64*clamp(a.flexLength))))
+       if(j===2)y.push(.24*bias*(d[2]-d[1]*1.18),.24*bias*(d[3]-d[1]*.77))
+     }
      const alpha=clamp(a.flexLength*.98,.25,1)
      if(j===2){
        const total=d[1]+d[2]+d[3]
@@ -1331,6 +1348,27 @@ function solveGrip(s,a,force=false){
    if(best.miss>2.7){
      const flat=fit(startQ.slice(),7)
      if(flat.cost+.12<best.cost)best=flat
+   }
+ }
+ if(i&&a.z===null&&a.frontal>.56&&startQ[1]<.62){
+   const dx=(xy[0]-a.start[0])/o.scale,dy=(xy[1]-a.start[1])/o.scale
+   const [u,v]=a.axis,len=hypot(dx,dy),toward=-u*dx-v*dy
+   const aimed=smooth((toward/max(1,len)-.57)/.34)*smooth((toward-1)/5)
+   const sure=aimed*smooth((a.frontal-.56)/.20)*(1-smooth((startQ[1]-.3)/.32))
+   const miss=smooth((best.miss-2.6)/(.125*a.reach))
+   const reverse=smooth((startQ[1]-best.x[1]+.01)/.13)
+   const factor=sure*smooth((max(miss,reverse)-.03)/.58)
+   if(factor>.001){
+     const phi=clamp(startQ[1]+(j?startQ[2]*(j===2?.37:.16):0),0,1.33)
+     arc=Math.acos(clamp(cos(phi)-toward/a.reach,-.16,1))-phi
+     bias=.92*a.reach*factor
+     const seed=warm.slice()
+     const inc=arc/(j===2?1.57:j===1?1.21:1)
+     seed[1]=startQ[1]+inc
+     if(j)seed[2]=startQ[2]+inc*(j===2?1.13:.77)
+     if(j===2)seed[3]=startQ[3]+inc*.66
+     const forward=fit(seed,9),near=fit(best.x.slice(),5)
+     best=forward.cost<near.cost?forward:near
    }
  }
  const x=best.x
@@ -2765,7 +2803,9 @@ function frameShift(){
 }
 function resetCamera(){
  C.handFramed=true;C.flight=null
- let cf=camera();cf.span=215;cf.center=[-11,76,-16]
+ // Start closer to the dorsal normal so the palmward flexion arc is
+ // visible to the same point on the screen at portrait and desktop sizes.
+ let cf=camera();cf.yaw=-.095;cf.pitch=.108;cf.span=215;cf.center=[-11,76,-16]
  if(innerWidth<innerHeight){cf.roll=-.115;cf.center=[-14,76,-18];cf.span=220}
  for(let k of ['yaw','pitch','roll','span','center','focal'])C[k]=cf[k]
  frameShift()
