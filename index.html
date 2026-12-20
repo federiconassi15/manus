@@ -115,8 +115,9 @@ input[type=text],select{max-width:100%;height:44px}
 input[type=range]{height:44px;touch-action:pan-y}
 input[type=number]{min-height:44px}
 .flexbar{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:13px;font-size:13px;color:var(--dim)}
-.flexbar input{grid-column:2;grid-row:1}
-.flexbar output{grid-column:3;text-align:right;min-width:38px;color:#edc4a4;font-variant-numeric:tabular-nums}
+.flexbar label{grid-column:1;grid-row:1}
+.flexbar input{grid-column:2;grid-row:1;min-width:0}
+.flexbar output{grid-column:3;grid-row:1;text-align:right;min-width:38px;color:#edc4a4;font-variant-numeric:tabular-nums}
 .flexbar+ .segments{margin-top:4px}
 #engine{font-size:12px}
 #body:has(#fingerBend) .actions button{min-width:52px}
@@ -140,6 +141,7 @@ input[type=number]{min-height:44px}
  #panel #body .segments:has(button[aria-label="Ligaments"]){grid-template-columns:repeat(3,minmax(0,1fr))}
  #panel .segments:has(button[aria-label="Ligaments"]) button{font-size:12px}
  #body:has(#fingerBend) .segments{margin:0}#body:has(#fingerBend) .flexbar{margin:1px 0}
+ #body:has(#fingerBend) .segments+.segments{margin-top:5px}
  #engine{padding-top:7px}
 }
 @media(max-width:367px){#rack button svg{display:none}#rack button{font-size:11px}#quick{gap:1px}}
@@ -3369,7 +3371,11 @@ function statusText(){
  if(lab)lab.textContent=(paused?'Paused':'Running')+'  ·  '+s.time.toFixed(2)+' s\n'+s.contacts.length+' samples  ·  '+s.peak.toFixed(2)+' mm peak depth\n'+digits[selection]+' flexion   '+(s.q[idx(selection,0)]*180/PI).toFixed(1)+'°\n'+(recording?'Recording · '+record.length+' frames':engine(s)+' · '+(gpu?.fallback?'CPU view':'WebGL 2'))
 }
 function advance(){
- if(s.action)performGesture(s)
+ if(s.action){
+   performGesture(s)
+   // A short preset may finish between the lower-frequency panel refreshes.
+   if(!s.action&&page==='Motion')ranges.forEach(f=>f())
+ }
  if(C.flight)frameGesture(C,s.time)
  if(activeFinger?.kind==='bend'&&activeFinger.moved&&!activeFinger.multi){
    const d=activeFinger
