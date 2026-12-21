@@ -1,8 +1,8 @@
-# MANUS · Studio 1.8
+# MANUS · Studio 1.9
 
-[Open Studio](https://federiconassi15.github.io/manus/?studio=1.8) · [Little-finger touch](https://federiconassi15.github.io/manus/?studio=1.8&pose=little) · [Side view](https://federiconassi15.github.io/manus/?studio=1.8&pose=side) · [Recorded study](https://federiconassi15.github.io/manus/?studio=1.8&pose=recorded)
+[Open Studio](https://federiconassi15.github.io/manus/?studio=1.9) · [Across the palm](https://federiconassi15.github.io/manus/?studio=1.9&pose=across) · [Skeleton](https://federiconassi15.github.io/manus/?studio=1.9&pose=bones) · [Anatomy](https://federiconassi15.github.io/manus/?studio=1.9&pose=anatomy) · [Moving hand](https://federiconassi15.github.io/manus/?studio=1.9&pose=study)
 
-MANUS is an editable right hand. Motion, contact and rendering run locally in your browser. The links above load ordinary editable poses in the same simulation.
+MANUS is an editable right hand. Motion, contact and rendering run locally in your browser. Open **Across the palm** and drag the thumb. Switch to **Lab → Bones** to see how the joints moved. Use **Lab → All** for bones, muscles, tendons and ligaments together. You can change the skin opacity and pose the same hand in each view.
 
 ## Hands-on controls
 
@@ -14,18 +14,31 @@ MANUS is an editable right hand. Motion, contact and rendering run locally in yo
 - **Play** runs the grip sequence. **Tendons** exposes the moving tendon and ligament illustration. **Lab** contains material, joint, contact, recording and playback controls.
 - **Shape** lets you adjust the Natural preset or return to Tapered or Classic. **Nails** edits the nail shape, finish and artwork. **Project** saves and restores designs. Saved proportions are preserved on import.
 
-## Changes in 1.8
+## What changed
 
-The thumb now turns across two joints, and the web between the thumb and index finger retracts as the palm closes. The Natural preset has firmer tissue over the knuckles and shafts. A local surface constraint brings the elastic pads together after the collision solver limits bone travel.
+The thumb pivots about a moving base and rotates as it reaches across the palm. Its three rigid bones share a controller with the fingers. Closing the hand from deep opposition now leads with the thumb to clear the path for the fingers. The pads can compress on contact. We removed the old step that pulled two skin vertices to a common point.
 
-Two learned thumb models serve different purposes. A posture model guides underdetermined thumb grabs and the free part of an approach. A trajectory model drives the thumb during the recorded study. It uses the current and past controls. Target contacts use inverse kinematics and feedback. Timing, wrist turns and spread are partly authored. Joints and contacts still constrain movement.
+The skeleton contains eight carpal bones, five metacarpals and fourteen phalanges. The hand uses coupled carpal motion, moving joint surfaces and an articulated palm arch. The dynamics use sampled collision shapes and reduced joint coordinates. The red shapes represent muscle groups. Gold shows tendon paths and teal marks connective bands. The optional **Lab → Overload dislocation** control adds a progressive response to sustained pulls near a limit. Use **Restore all** to reset it. These are simulation settings, with no clinical interpretation.
 
-## Measurement and limits
+Neural mode uses models for finger coordination, thumb posture, trajectory and muscle recruitment. Joint limits, collision response, inverse kinematics and preset gesture timing are programmed. The recruitment targets use simulated loads. Natural motion, force and skin appearance need independent evaluation.
 
-The controller models use [SHREC 2021](https://univr-vips.github.io/Shrec21/) gesture data from [Caputo and colleagues](https://arxiv.org/abs/2106.10980). On 119,558 frames from 72 held-out recordings, the dynamic test measured mean thumb landmark error of 11.11 mm, compared with 17.92 mm in the previous controller and 18.79 mm in a fixed-ratio classical controller. Velocity error was 71.79 mm/s, compared with 74.94 and 76.78 mm/s. These are conditional reconstructions from four total curls and lateral thumb-tip position. The previous mapping was tested without its periodic animation offsets. A separate test of 12 long-finger angles with a fixed thumb signal measured 6.815° mean absolute error, down from 6.849°. The evaluation set has been reused across releases.
+## Measurements
 
-Across two mesh resolutions the test suite found zero proper skin triangle crossings in 5,336 sampled poses. This excludes internal geometry, nail plates, coplanar faces and shared edges. A separate check found zero separation at the closest rendered vertex pair in 128 sampled pad holds. The point contact is enforced by the skin constraint. Other poses, extreme proportions and custom nails can still clip.
+The motion models use [SHREC 2021](https://univr-vips.github.io/Shrec21/) gesture data from [Caputo and colleagues](https://arxiv.org/abs/2106.10980). The recorded test reconstructs movements from partial controls. It includes a lateral thumb observation and four finger curls. The 72 test sequences have been used for comparisons across several releases.
+
+Measured on 119,558 frames, including a recording with an extreme scale outlier. Lower values indicate closer reconstruction.
+
+| Mean error | Classical | Studio 1.8 | Studio 1.9 |
+| --- | ---: | ---: | ---: |
+| Thumb tip, mm | 30.02 | 14.50 | 12.01 |
+| Thumb landmarks, mm | 20.24 | 11.11 | 10.48 |
+| Thumb velocity, mm/s | 76.89 | 71.79 | 70.47 |
+| Long-finger angles, degrees | 10.540 | 6.815 | 6.794 |
+| Long-finger acceleration, rad/s² | 36.723 | 37.422 | 37.365 |
+
+The held-contact test detected contact in all 1,920 sampled solver steps across four fingers and four configurations. The 18-second movement study reported no joint-limit violations in 86,400 axis checks. The mesh tests found zero proper skin triangle crossings in 5,840 sampled poses, including 252 across-palm samples per mesh. Shared edges, coplanar faces, internal geometry and nails are excluded. These checks cover selected poses. Thin creases, extreme proportions and custom nails can still clip.
 
 The Natural preset approximates female means for dorsal finger lengths and transverse joint widths in the AIST [length](https://www.airc.aist.go.jp/dhrt/hand/data/L.pdf) and [breadth](https://www.airc.aist.go.jp/dhrt/hand/data/B.pdf) tables. These landmarks are approximate. Skin texture uses an AI-generated reference. The tissue model is an interactive approximation.
 
 [Earlier controller comparison](https://federiconassi15.github.io/manus/replay/). The public viewer includes inference weights. The original data and private training checkpoints stay outside this site.
+
